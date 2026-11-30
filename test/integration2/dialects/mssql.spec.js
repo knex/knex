@@ -391,6 +391,28 @@ describe('MSSQL dialect', () => {
             await query;
           });
         });
+
+        describe('connection pool validation', () => {
+          it('does not hand out a pooled connection that still has an open transaction', async () => {
+            const conn = await knex.client.acquireConnection();
+            try {
+              await new Promise((resolve, reject) =>
+                conn.beginTransaction((err) => (err ? reject(err) : resolve()))
+              );
+            } finally {
+              await knex.client.releaseConnection(conn);
+            }
+            expect(conn.closed).to.equal(true);
+
+            const next = await knex.client.acquireConnection();
+            try {
+              expect(next.__knexUid).to.not.equal(conn.__knexUid);
+              expect(next.inTransaction).to.equal(false);
+            } finally {
+              await knex.client.releaseConnection(next);
+            }
+          });
+        });
       });
     });
 });
