@@ -90,4 +90,34 @@ describe('MSSQL unit tests', () => {
   it('instructs users to install tedious when the driver is missing', () => {
     expect(knexInstance.client._packageName).to.equal('tedious');
   });
+
+  it('queues requests per connection and runs them in order', () => {
+    const client = knexInstance.client;
+    const executed = [];
+    const makeConnection = () => ({
+      state: { name: 'Busy' },
+      execSql: (request) => executed.push(request),
+    });
+    const first = makeConnection();
+    const second = makeConnection();
+
+    client._enqueueRequest({ sql: 'first-1' }, first);
+    client._enqueueRequest({ sql: 'first-2' }, first);
+    client._enqueueRequest({ sql: 'second-1' }, second);
+
+    first.state.name = 'LoggedIn';
+    client._chomp(first);
+    expect(executed).to.deep.equal([{ sql: 'first-1' }]);
+
+    client._chomp(first);
+    expect(executed).to.deep.equal([{ sql: 'first-1' }, { sql: 'first-2' }]);
+
+    second.state.name = 'LoggedIn';
+    client._chomp(second);
+    expect(executed).to.deep.equal([
+      { sql: 'first-1' },
+      { sql: 'first-2' },
+      { sql: 'second-1' },
+    ]);
+  });
 });
