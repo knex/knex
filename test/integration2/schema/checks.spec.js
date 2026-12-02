@@ -391,6 +391,26 @@ describe('Checks', () => {
         );
       });
 
+      it('binds identifiers and values in a check added to an existing table', async function () {
+        if (isSQLite(knex)) {
+          return this.skip();
+        }
+
+        await knex.schema.dropTableIfExists('check_test');
+        await knex.schema.createTable('check_test', (table) => {
+          table.integer('horizon');
+        });
+        await knex.schema.alterTable('check_test', (table) => {
+          table.check(
+            '(?? - ?) % ? = 0',
+            ['horizon', 2020, 5],
+            'valid_horizon'
+          );
+        });
+
+        await checkTest({ horizon: 2025 }, { horizon: 2026 });
+      });
+
       it('create table with checks then alter', async function () {
         if (isSQLite(knex)) {
           this.skip();
