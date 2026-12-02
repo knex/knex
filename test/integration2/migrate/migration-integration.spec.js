@@ -189,6 +189,25 @@ describe('Migrations', function () {
           });
         });
 
+        it('reports pending migrations before the migrations table exists', async () => {
+          const connection = getKnexForDb(db);
+          const tableName = 'status_migrations';
+          const options = {
+            directory: 'test/integration2/migrate/test',
+            tableName,
+          };
+
+          try {
+            expect(await connection.schema.hasTable(tableName)).to.equal(false);
+            expect(await connection.migrate.status(options)).to.equal(-2);
+            expect(await connection.migrate.status(options)).to.equal(-2);
+          } finally {
+            await connection.schema.dropTableIfExists(`${tableName}_lock`);
+            await connection.schema.dropTableIfExists(tableName);
+            await connection.destroy();
+          }
+        });
+
         const tables = [
           'migration_test_1',
           'migration_test_2',
