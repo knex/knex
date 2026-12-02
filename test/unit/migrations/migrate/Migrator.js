@@ -1,3 +1,4 @@
+const { rejects } = require('assert');
 const Knex = require('../../../../lib');
 const { expect } = require('chai');
 const sqliteConfig = require('../../../knexfile').sqlite3;
@@ -5,6 +6,36 @@ const FsMigrations =
   require('../../../../lib/migrations/migrate/sources/fs-migrations').default;
 
 describe('Migrator', () => {
+  it('does not load migrations after rollback configuration fails', async () => {
+    const configError = new Error('Could not resolve the migration directory');
+    let reads = 0;
+    const knex = Knex({
+      client: 'pg',
+      migrations: {
+        migrationSource: {
+          getMigrations() {
+            reads += 1;
+            throw new Error('The previous migration source was used');
+          },
+        },
+      },
+    });
+
+    try {
+      await rejects(
+        knex.migrate.rollback({
+          get directory() {
+            throw configError;
+          },
+        }),
+        configError
+      );
+      expect(reads).to.equal(0);
+    } finally {
+      await knex.destroy();
+    }
+  });
+
   describe('does not use postProcessResponse for internal queries', (done) => {
     let migrationSource;
     let knex;
