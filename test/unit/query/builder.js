@@ -152,6 +152,31 @@ function testFailure(chain, error, selectedClients) {
   });
 }
 
+describe('Query builder clone', () => {
+  it('copies the timeout configured on the original query', () => {
+    const original = qb().table('reports').select('id').timeout(5000);
+    const cloned = original.clone().where('active', true);
+
+    expect(original.toSQL().timeout).to.equal(5000);
+    expect(cloned.toSQL()).to.include({
+      timeout: 5000,
+      cancelOnTimeout: false,
+    });
+  });
+
+  it('copies cancellation on timeout', () => {
+    const original = qb().table('reports').timeout(5000, { cancel: true });
+    const cloned = original.clone().timeout(1000, { cancel: true });
+
+    expect(original.clone().toSQL()).to.include({
+      timeout: 5000,
+      cancelOnTimeout: true,
+    });
+    expect(cloned.toSQL()).to.include({ timeout: 1000, cancelOnTimeout: true });
+    expect(original.toSQL().timeout).to.equal(5000);
+  });
+});
+
 describe('Custom identifier wrapping', () => {
   const customWrapperConfig = {
     wrapIdentifier: (value, clientImpl, context) => {

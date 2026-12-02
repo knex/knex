@@ -805,6 +805,20 @@ describe('Additional', function () {
       });
 
       describe('timeouts', () => {
+        it('preserves the timeout when a cancellable query is cloned', async function () {
+          if (!isPostgreSQL(knex)) {
+            return this.skip();
+          }
+
+          const query = knex
+            .select(knex.raw('pg_sleep(1)'))
+            .timeout(200, { cancel: true });
+
+          await expect(query.clone()).to.be.rejectedWith(
+            'Defined query timeout of 200ms exceeded when running query.'
+          );
+        });
+
         it('.timeout() should throw TimeoutError', async function () {
           const driverName = knex.client.driverName;
           if (isSQLite(knex)) {
