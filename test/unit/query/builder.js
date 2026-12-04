@@ -11658,6 +11658,102 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('should produce correct binding order when updating with a raw in returning in mssql', () => {
+    testsql(
+      qb()
+        .from('accounts')
+        .where('id', 1)
+        .update({ name: 'set_value' }, [
+          'email',
+          raw('? as foo', ['returning_value']),
+        ]),
+      {
+        mssql: {
+          sql: 'update [accounts] set [name] = ? output inserted.[email], inserted.? as foo where [id] = ?',
+          bindings: ['set_value', 'returning_value', 1],
+        },
+      }
+    );
+  });
+
+  it('should produce correct binding order when updating with a raw in returning in mssql triggers', () => {
+    const triggerOptions = { includeTriggerModifications: true };
+    testsql(
+      qb()
+        .from('accounts')
+        .where('id', 1)
+        .update(
+          { name: 'set_value' },
+          ['email', raw('? as foo', ['returning_value'])],
+          triggerOptions
+        ),
+      {
+        mssql: {
+          sql: 'select top(0) [t].[email],[t].? as foo into #out from [accounts] as t left join [accounts] on 0=1;update [accounts] set [name] = ? output inserted.[email], inserted.? as foo into #out where [id] = ?; select [email],? as foo from #out; drop table #out;',
+          bindings: [
+            'returning_value',
+            'set_value',
+            'returning_value',
+            1,
+            'returning_value',
+          ],
+        },
+      }
+    );
+  });
+
+  it('should produce correct binding order when deleting with a raw in returning in mssql', () => {
+    testsql(
+      qb()
+        .from('accounts')
+        .where('id', 1)
+        .del(['email', raw('? as foo', ['returning_value'])]),
+      {
+        mssql: {
+          sql: 'delete from [accounts] output deleted.[email], deleted.? as foo where [id] = ?',
+          bindings: ['returning_value', 1],
+        },
+      }
+    );
+  });
+
+  it('should produce correct binding order when deleting with a raw in returning in mssql triggers', () => {
+    const triggerOptions = { includeTriggerModifications: true };
+    testsql(
+      qb()
+        .from('accounts')
+        .where('id', 1)
+        .del(['email', raw('? as foo', ['returning_value'])], triggerOptions),
+      {
+        mssql: {
+          sql: 'select top(0) [t].[email],[t].? as foo into #out from [accounts] as t left join [accounts] on 0=1;delete from [accounts] output deleted.[email], deleted.? as foo into #out where [id] = ?; select [email],? as foo from #out; drop table #out;',
+          bindings: [
+            'returning_value',
+            'returning_value',
+            1,
+            'returning_value',
+          ],
+        },
+      }
+    );
+  });
+
+  it('should produce correct binding order when deleting with a join and a raw in returning in mssql', () => {
+    testsql(
+      qb()
+        .from('accounts')
+        .join('photos', 'photos.id', 'accounts.id')
+        .where('accounts.id', 1)
+        .del(['email', raw('? as foo', ['returning_value'])]),
+      {
+        mssql: {
+          sql: 'delete [accounts] output deleted.[email], deleted.? as foo from [accounts] inner join [photos] on [photos].[id] = [accounts].[id] where [accounts].[id] = ?',
+          bindings: ['returning_value', 1],
+        },
+      }
+    );
+  });
+
   describe('json functions', () => {
     describe('json manipulation', () => {
       it('should extract json value', () => {

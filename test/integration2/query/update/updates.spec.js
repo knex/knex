@@ -8,6 +8,7 @@ const {
   isMysql,
   isMariaDB,
   isOracle,
+  isMssql,
 } = require('../../../util/db-helpers');
 const {
   getAllDbs,
@@ -484,6 +485,27 @@ describe('Updates', function () {
                   balance: 12.240000000000002,
                 },
               ]
+            );
+          });
+      });
+
+      it('should produce correct binding order when updating with a raw in returning in mssql', async function () {
+        if (!isMssql(knex)) {
+          return this.skip();
+        }
+
+        await knex('accounts')
+          .where('id', accountId1)
+          .update({ email: 'test100@example.com' }, [
+            'email',
+            knex.raw('? as marker', ['MARK']),
+          ])
+          .testSql(function (tester) {
+            tester(
+              'mssql',
+              'update [accounts] set [email] = ? output inserted.[email], inserted.? as marker where [id] = ?',
+              ['test100@example.com', 'MARK', accountId1],
+              [{ email: 'test100@example.com', marker: 'MARK' }]
             );
           });
       });
