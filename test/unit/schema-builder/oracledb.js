@@ -208,6 +208,14 @@ describe('OracleDb SchemaBuilder', function () {
         "BEGIN DBMS_MVIEW.REFRESH('view_to_refresh'); END;"
       );
     });
+
+    it('escapes quotes in the refreshed view name', function () {
+      tableSql = client.schemaBuilder().refreshMaterializedView("it's").toSQL();
+      equal(1, tableSql.length);
+      expect(tableSql[0].sql).to.equal(
+        "BEGIN DBMS_MVIEW.REFRESH('it''s'); END;"
+      );
+    });
   });
 
   it('test basic create table if not exists', function () {
@@ -910,6 +918,34 @@ describe('OracleDb SchemaBuilder', function () {
     );
   });
 
+  it('escapes quotes in enum values', function () {
+    tableSql = client
+      .schemaBuilder()
+      .table('users', function () {
+        this.enum('foo', ['bar', "it's"]);
+      })
+      .toSQL();
+
+    equal(1, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      'alter table "users" add "foo" varchar2(4) check ("foo" in (\'bar\', \'it\'\'s\'))'
+    );
+  });
+
+  it('keeps null enum values as text', function () {
+    tableSql = client
+      .schemaBuilder()
+      .table('users', function () {
+        this.enum('foo', ['bar', null]);
+      })
+      .toSQL();
+
+    equal(1, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      'alter table "users" add "foo" varchar2(4) check ("foo" in (\'bar\', \'null\'))'
+    );
+  });
+
   it('test adding date', function () {
     tableSql = client
       .schemaBuilder()
@@ -1343,6 +1379,30 @@ describe('OracleDb SchemaBuilder', function () {
         .toSQL();
       expect(tableSql[0].sql).to.equal(
         'alter table "user" add "animal" varchar2(255) check ("animal" in (\'cat\', \'dog\'))'
+      );
+    });
+
+    it('escapes quotes in checks in', function () {
+      tableSql = client
+        .schemaBuilder()
+        .table('user', function (t) {
+          t.string('animal').checkIn(["it's"]);
+        })
+        .toSQL();
+      expect(tableSql[0].sql).to.equal(
+        'alter table "user" add "animal" varchar2(255) check ("animal" in (\'it\'\'s\'))'
+      );
+    });
+
+    it('escapes quotes in a single checks in value', function () {
+      tableSql = client
+        .schemaBuilder()
+        .table('user', function (t) {
+          t.string('animal').checkIn("it's");
+        })
+        .toSQL();
+      expect(tableSql[0].sql).to.equal(
+        'alter table "user" add "animal" varchar2(255) check ("animal" in (\'it\'\'s\'))'
       );
     });
 

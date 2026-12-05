@@ -236,6 +236,38 @@ describe('MSSQL SchemaBuilder', function () {
     );
   });
 
+  it('test drop table if exists escapes quotes in the object_id literal', function () {
+    tableSql = client.schemaBuilder().dropTableIfExists("it's").toSQL();
+
+    equal(1, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      "if object_id('[it''s]', 'U') is not null DROP TABLE [it's]"
+    );
+  });
+
+  it('test drop view if exists escapes quotes in the object_id literal', function () {
+    tableSql = client.schemaBuilder().dropViewIfExists("it's").toSQL();
+
+    equal(1, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      "if object_id('[it''s]', 'V') is not null DROP VIEW [it's]"
+    );
+  });
+
+  it('test create table if not exists escapes quotes in the object_id literal', function () {
+    tableSql = client
+      .schemaBuilder()
+      .createTableIfNotExists("it's", function (table) {
+        table.integer('id');
+      })
+      .toSQL();
+
+    equal(1, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      "if object_id('[it''s]', 'U') is null CREATE TABLE [it's] ([id] int)"
+    );
+  });
+
   it('test drop column', function () {
     tableSql = client
       .schemaBuilder()

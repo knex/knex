@@ -915,6 +915,36 @@ describe('SQLite SchemaBuilder', function () {
     );
   });
 
+  it('escapes quotes in enum values', function () {
+    tableSql = client
+      .schemaBuilder()
+      .table('users', function (table) {
+        table.enum('foo', ['bar', "it's"]);
+      })
+      .toSQL();
+
+    equal(1, tableSql.length);
+    equal(
+      tableSql[0].sql,
+      "alter table `users` add column `foo` text check (`foo` in ('bar', 'it''s'))"
+    );
+  });
+
+  it('keeps an empty string for an empty enum list', function () {
+    tableSql = client
+      .schemaBuilder()
+      .table('users', function (table) {
+        table.enum('foo', []);
+      })
+      .toSQL();
+
+    equal(1, tableSql.length);
+    equal(
+      tableSql[0].sql,
+      "alter table `users` add column `foo` text check (`foo` in (''))"
+    );
+  });
+
   it('adding date', function () {
     tableSql = client
       .schemaBuilder()
