@@ -1061,6 +1061,48 @@ module.exports = function (dialect) {
       );
     });
 
+    it('escapes quotes in enum values', () => {
+      tableSql = client
+        .schemaBuilder()
+        .table('users', function () {
+          this.enum('foo', ['bar', "it's"]);
+        })
+        .toSQL();
+
+      equal(1, tableSql.length);
+      expect(tableSql[0].sql).to.equal(
+        "alter table `users` add `foo` enum('bar', 'it''s')"
+      );
+    });
+
+    it('keeps an empty string for an empty enum list', () => {
+      tableSql = client
+        .schemaBuilder()
+        .table('users', function () {
+          this.enum('foo', []);
+        })
+        .toSQL();
+
+      equal(1, tableSql.length);
+      expect(tableSql[0].sql).to.equal(
+        "alter table `users` add `foo` enum('')"
+      );
+    });
+
+    it('escapes backslashes in enum values', () => {
+      tableSql = client
+        .schemaBuilder()
+        .table('users', function () {
+          this.enum('foo', ['a\\b']);
+        })
+        .toSQL();
+
+      equal(1, tableSql.length);
+      expect(tableSql[0].sql).to.equal(
+        "alter table `users` add `foo` enum('a\\\\b')"
+      );
+    });
+
     it('test adding date', () => {
       tableSql = client
         .schemaBuilder()

@@ -1492,6 +1492,97 @@ describe('PostgreSQL SchemaBuilder', function () {
     );
   });
 
+  it('escapes quotes in enum values', function () {
+    tableSql = client
+      .schemaBuilder()
+      .table('users', function (table) {
+        table.enum('foo', ['bar', "it's"]);
+      })
+      .toSQL();
+    equal(1, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      'alter table "users" add column "foo" text check ("foo" in (\'bar\', \'it\'\'s\'))'
+    );
+  });
+
+  it('escapes quotes in native enum values', function () {
+    tableSql = client
+      .schemaBuilder()
+      .table('users', function (table) {
+        table.enu('foo', ['bar', "it's"], {
+          useNative: true,
+          enumName: 'foo_type',
+        });
+      })
+      .toSQL();
+    equal(2, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      "create type \"foo_type\" as enum ('bar', 'it''s')"
+    );
+    expect(tableSql[1].sql).to.equal(
+      'alter table "users" add column "foo" "foo_type"'
+    );
+  });
+
+  it('escapes backslashes in enum values', function () {
+    tableSql = client
+      .schemaBuilder()
+      .table('users', function (table) {
+        table.enum('foo', ['a\\b']);
+      })
+      .toSQL();
+    equal(1, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      'alter table "users" add column "foo" text check ("foo" in (E\'a\\\\b\'))'
+    );
+  });
+
+  it('escapes double quotes in native enum type names', function () {
+    tableSql = client
+      .schemaBuilder()
+      .withSchema('my"schema')
+      .table('users', function (table) {
+        table.enu('foo', ['bar'], {
+          useNative: true,
+          enumName: 'foo"type',
+        });
+      })
+      .toSQL();
+    equal(2, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      'create type "my""schema"."foo""type" as enum (\'bar\')'
+    );
+    expect(tableSql[1].sql).to.equal(
+      'alter table "my""schema"."users" add column "foo" "my""schema"."foo""type"'
+    );
+  });
+
+  it('keeps an empty string for an empty enum list', function () {
+    tableSql = client
+      .schemaBuilder()
+      .table('users', function (table) {
+        table.enum('foo', []);
+      })
+      .toSQL();
+    equal(1, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      'alter table "users" add column "foo" text check ("foo" in (\'\'))'
+    );
+  });
+
+  it('keeps an empty string for a null enum value', function () {
+    tableSql = client
+      .schemaBuilder()
+      .table('users', function (table) {
+        table.enum('foo', ['bar', null]);
+      })
+      .toSQL();
+    equal(1, tableSql.length);
+    expect(tableSql[0].sql).to.equal(
+      'alter table "users" add column "foo" text check ("foo" in (\'bar\', \'\'))'
+    );
+  });
+
   it('adding enum with useNative', function () {
     tableSql = client
       .schemaBuilder()
