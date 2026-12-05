@@ -1,4 +1,5 @@
 const { expect } = require('chai');
+const { EventEmitter } = require('events');
 const sinon = require('sinon');
 const Knex = require('../../../lib/index');
 const Client = require('../../../lib/client');
@@ -222,7 +223,8 @@ describe('connectionPool config option', () => {
     it('acquire calls nativePool.connect and assigns __knexUid', async function () {
       if (!PgClient) this.skip();
 
-      const mockConnection = { query: sinon.stub() };
+      const mockConnection = new EventEmitter();
+      mockConnection.query = sinon.stub();
       const mockPool = { connect: sinon.stub().resolves(mockConnection) };
 
       const client = Object.create(PgClient.prototype);
@@ -233,6 +235,59 @@ describe('connectionPool config option', () => {
       expect(mockPool.connect.calledOnce).to.be.true;
       expect(connection.__knexUid).to.be.a('string');
       expect(connection).to.equal(mockConnection);
+    });
+
+    it('marks acquired connections as disposed on error', async function () {
+      if (!PgClient) this.skip();
+
+      const mockConnection = new EventEmitter();
+      mockConnection.release = sinon.stub();
+      const mockPool = { connect: sinon.stub().resolves(mockConnection) };
+      const client = Object.create(PgClient.prototype);
+      client.version = '14.0';
+      const adapter = client.wrapNativePool(mockPool);
+      const connection = await adapter.acquire().promise;
+      const error = new Error('Connection terminated unexpectedly');
+
+      connection.emit('error', error);
+
+      expect(connection.__knex__disposed).to.equal(error);
+      adapter.release(connection);
+      expect(connection.release.calledWith(true)).to.be.true;
+    });
+
+    it('marks acquired connections as disposed on end', async function () {
+      if (!PgClient) this.skip();
+
+      const mockConnection = new EventEmitter();
+      const mockPool = { connect: sinon.stub().resolves(mockConnection) };
+      const client = Object.create(PgClient.prototype);
+      client.version = '14.0';
+      const adapter = client.wrapNativePool(mockPool);
+      const connection = await adapter.acquire().promise;
+
+      connection.emit('end');
+
+      expect(connection.__knex__disposed).to.equal(
+        'Connection ended unexpectedly'
+      );
+    });
+
+    it('adds connection error handlers only once', async function () {
+      if (!PgClient) this.skip();
+
+      const mockConnection = new EventEmitter();
+      const mockPool = { connect: sinon.stub().resolves(mockConnection) };
+      const client = Object.create(PgClient.prototype);
+      client.version = '14.0';
+      const adapter = client.wrapNativePool(mockPool);
+
+      await adapter.acquire().promise;
+      await adapter.acquire().promise;
+      await client.wrapNativePool(mockPool).acquire().promise;
+
+      expect(mockConnection.listenerCount('error')).to.equal(1);
+      expect(mockConnection.listenerCount('end')).to.equal(1);
     });
 
     it('release(false) for healthy connections', function () {
