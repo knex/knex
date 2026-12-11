@@ -36,6 +36,23 @@ describe('OracleDb SchemaBuilder', function () {
     );
   });
 
+  it('does not alter nullability when alterNullable is false', function () {
+    const [query] = client
+      .schemaBuilder()
+      .alterTable('users', (table) => {
+        table
+          .string('name')
+          .notNullable()
+          .defaultTo('unknown')
+          .alter({ alterNullable: false });
+      })
+      .toSQL();
+
+    expect(query.sql).to.equal(
+      `alter table "users" modify "name" varchar2(255) default 'unknown'`
+    );
+  });
+
   it('test create table like with additionnal columns', function () {
     tableSql = client
       .schemaBuilder()
