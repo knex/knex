@@ -66,4 +66,8 @@ if (config['better-sqlite3']) {
   require('./unit/dialects/better-sqlite3');
 }
 
+if (config.sqlite3) {
+  require('./unit/dialects/sqlite3');
+}
+
 require('./cli-tests-suite');
