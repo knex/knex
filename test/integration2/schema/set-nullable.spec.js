@@ -124,6 +124,28 @@ describe('Schema', () => {
           });
         });
 
+        it('updates an Oracle default without reapplying NOT NULL', async function () {
+          if (!isOracle(knex)) {
+            this.skip();
+          }
+
+          await knex.schema.alterTable('primary_table', (table) => {
+            table
+              .integer('id_not_nullable')
+              .notNullable()
+              .defaultTo(42)
+              .alter({ alterNullable: false });
+          });
+
+          await knex('primary_table').insert({ id_nullable: 1 });
+          expect(await knex('primary_table').first('id_not_nullable')).to.eql({
+            id_not_nullable: 42,
+          });
+          await expect(
+            knex('primary_table').insert({ id_not_nullable: null })
+          ).to.eventually.be.rejectedWith('ORA-01400');
+        });
+
         describe('dropNullable', () => {
           it('sets column to be not nullable', async () => {
             await knex.schema.table('primary_table', (table) => {
