@@ -4765,6 +4765,29 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('throws when joining with an empty condition object', () => {
+    expect(() =>
+      qb()
+        .select('*')
+        .from('users')
+        .join('contacts', {})
+        .toSQL()
+    ).to.throw(
+      TypeError,
+      'join requires at least one condition; use crossJoin() to join without conditions'
+    );
+  });
+
+  it('throws when a join callback adds no conditions', () => {
+    expect(() =>
+      qb()
+        .select('*')
+        .from('users')
+        .join('contacts', () => {})
+        .toSQL()
+    ).to.throw(TypeError, 'join requires at least one condition');
+  });
+
   it('joins with raw', () => {
     testsql(
       qb()
