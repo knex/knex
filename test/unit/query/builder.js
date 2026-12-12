@@ -10612,6 +10612,45 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('withRecursive with unionAll and a from-less base select', () => {
+    testsql(
+      qb()
+        .withRecursive('cte', ['n'], function () {
+          this.select(raw('1 as n')).unionAll(function () {
+            this.select(raw('n + 1'))
+              .from('cte')
+              .where('n', '<', 5);
+          });
+        })
+        .select('*')
+        .from('cte'),
+      {
+        pg: {
+          sql: 'with recursive "cte"("n") as (select 1 as n union all select n + 1 from "cte" where "n" < ?) select * from "cte"',
+          bindings: [5],
+        },
+      }
+    );
+  });
+
+  it('unionAll with a from-less base select', () => {
+    testsql(
+      qb()
+        .select(raw('1 as n'))
+        .unionAll(function () {
+          this.select(raw('n + 1'))
+            .from('cte')
+            .where('n', '<', 5);
+        }),
+      {
+        pg: {
+          sql: 'select 1 as n union all select n + 1 from "cte" where "n" < ?',
+          bindings: [5],
+        },
+      }
+    );
+  });
+
   describe('#2263, update / delete queries in with syntax', () => {
     it('with update query passed as raw', () => {
       testquery(
