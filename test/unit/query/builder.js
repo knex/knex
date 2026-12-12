@@ -3924,6 +3924,38 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('keeps empty IN lists in the HAVING clause', () => {
+    for (const client of Object.values(clients)) {
+      const { sql, bindings } = client
+        .queryBuilder()
+        .count('*')
+        .whereRaw('1 = ?', [2])
+        .havingIn('id', [])
+        .orHavingNotIn('id', [])
+        .toSQL();
+
+      expect(sql).to.equal('select count(*) where 1 = ? having 1 = ? or 1 = ?');
+      expect(bindings).to.deep.equal([2, 0, 1]);
+    }
+  });
+
+  it('keeps empty IN lists inside a HAVING callback', () => {
+    const query = qb()
+      .count('*')
+      .having(function () {
+        this.whereRaw('count(*) > ?', [4])
+          .orHavingIn('id', [])
+          .havingNotIn('id', []);
+      });
+
+    testsql(query, {
+      pg: {
+        sql: 'select count(*) having (count(*) > ? or 1 = ? and 1 = ?)',
+        bindings: [4, 0, 1],
+      },
+    });
+  });
+
   it('having not in', () => {
     testsql(qb().select('*').from('users').havingNotIn('baz', [5, 10, 37]), {
       mysql: 'select * from `users` having `baz` not in (?, ?, ?)',
