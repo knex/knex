@@ -73,6 +73,26 @@ describe('Selects', function () {
         await knex('accounts').select();
       });
 
+      it('filters out the aggregate row for an empty havingIn list', async () => {
+        const rows = await knex('accounts')
+          .count('*')
+          .havingIn(knex.raw('count(*)'), []);
+
+        expect(rows).to.deep.equal([]);
+      });
+
+      it('retains the row filter with an empty orHavingNotIn list', async () => {
+        const email = 'test2@example.com';
+        const rows = await knex('accounts')
+          .select('email')
+          .where('email', email)
+          .groupBy('email')
+          .havingRaw('count(*) > ?', [0])
+          .orHavingNotIn('email', []);
+
+        expect(rows).to.deep.equal([{ email }]);
+      });
+
       it('returns an array of a single column with `pluck`', async () => {
         await knex
           .pluck('id')
