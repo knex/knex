@@ -9796,6 +9796,81 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('should allow query comments in querybuilder for insert statement on other dialects', () => {
+    testsql(
+      qb()
+        .into('users')
+        .insert({ email: 'foo' })
+        .comment('Added comment 1')
+        .comment('Added comment 2'),
+
+      {
+        pg: {
+          sql: '/* Added comment 1 */ /* Added comment 2 */ insert into "users" ("email") values (?)',
+          bindings: ['foo'],
+        },
+        sqlite3: {
+          sql: '/* Added comment 1 */ /* Added comment 2 */ insert into `users` (`email`) values (?)',
+          bindings: ['foo'],
+        },
+        mssql: {
+          sql: '/* Added comment 1 */ /* Added comment 2 */ insert into [users] ([email]) values (?)',
+          bindings: ['foo'],
+        },
+      }
+    );
+  });
+
+  it('should allow query comments in querybuilder for update statement on other dialects', () => {
+    testsql(
+      qb()
+        .from('users')
+        .update({ email: 'foo' })
+        .comment('Added comment 1')
+        .comment('Added comment 2'),
+
+      {
+        pg: {
+          sql: '/* Added comment 1 */ /* Added comment 2 */ update "users" set "email" = ?',
+          bindings: ['foo'],
+        },
+        sqlite3: {
+          sql: '/* Added comment 1 */ /* Added comment 2 */ update `users` set `email` = ?',
+          bindings: ['foo'],
+        },
+        mssql: {
+          sql: '/* Added comment 1 */ /* Added comment 2 */ update [users] set [email] = ?;select @@rowcount',
+          bindings: ['foo'],
+        },
+      }
+    );
+  });
+
+  it('should allow query comments in querybuilder for delete statement on other dialects', () => {
+    testsql(
+      qb()
+        .from('users')
+        .delete()
+        .comment('Added comment 1')
+        .comment('Added comment 2'),
+
+      {
+        pg: {
+          sql: '/* Added comment 1 */ /* Added comment 2 */ delete from "users"',
+          bindings: [],
+        },
+        sqlite3: {
+          sql: '/* Added comment 1 */ /* Added comment 2 */ delete from `users`',
+          bindings: [],
+        },
+        mssql: {
+          sql: '/* Added comment 1 */ /* Added comment 2 */ delete from [users];select @@rowcount',
+          bindings: [],
+        },
+      }
+    );
+  });
+
   it('#1982 (2) - should throw error on non string', () => {
     try {
       testsql(qb().from('testtable').comment({ prop: 'val' }), {
