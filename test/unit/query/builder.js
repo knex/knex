@@ -3289,6 +3289,65 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('group by with no columns adds no clause', () => {
+    testsql(qb().select('*').from('users').groupBy([]), {
+      mysql: {
+        sql: 'select * from `users`',
+        bindings: [],
+      },
+      mssql: {
+        sql: 'select * from [users]',
+        bindings: [],
+      },
+      pg: {
+        sql: 'select * from "users"',
+        bindings: [],
+      },
+      'pg-redshift': {
+        sql: 'select * from "users"',
+        bindings: [],
+      },
+    });
+
+    testsql(qb().select('*').from('users').groupBy([]).groupBy('id'), {
+      mysql: {
+        sql: 'select * from `users` group by `id`',
+        bindings: [],
+      },
+      mssql: {
+        sql: 'select * from [users] group by [id]',
+        bindings: [],
+      },
+      pg: {
+        sql: 'select * from "users" group by "id"',
+        bindings: [],
+      },
+      'pg-redshift': {
+        sql: 'select * from "users" group by "id"',
+        bindings: [],
+      },
+    });
+
+    testsql(qb().select('*').from('users').groupBy('id').groupBy([]), {
+      mysql: {
+        sql: 'select * from `users` group by `id`',
+        bindings: [],
+      },
+      mssql: {
+        sql: 'select * from [users] group by [id]',
+        bindings: [],
+      },
+      pg: {
+        sql: 'select * from "users" group by "id"',
+        bindings: [],
+      },
+      'pg-redshift': {
+        sql: 'select * from "users" group by "id"',
+        bindings: [],
+      },
+    });
+  });
+
   it('order bys', () => {
     testsql(
       qb().select('*').from('users').orderBy('email').orderBy('age', 'desc'),
