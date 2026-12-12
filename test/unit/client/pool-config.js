@@ -1,3 +1,4 @@
+const assert = require('assert');
 const { expect } = require('chai');
 const sinon = require('sinon');
 const Client = require('../../../lib/client');
@@ -16,6 +17,40 @@ class TestClient extends Client {
 describe('Client pool settings', () => {
   afterEach(() => {
     sinon.restore();
+  });
+
+  it('closes the raw connection when afterCreate throws', async () => {
+    const client = new TestClient();
+    const connection = {};
+    client.acquireRawConnection = sinon.stub().resolves(connection);
+    client.destroyRawConnection = sinon.stub().resolves();
+    const error = new Error('setup failed');
+    const poolConfig = client.getPoolSettings({
+      afterCreate() {
+        throw error;
+      },
+    });
+
+    await assert.rejects(poolConfig.create(), (err) => err === error);
+    sinon.assert.calledOnceWithExactly(client.destroyRawConnection, connection);
+  });
+
+  it('preserves the afterCreate error when closing also fails', async () => {
+    const client = new TestClient();
+    client.acquireRawConnection = sinon.stub().resolves({});
+    client.destroyRawConnection = sinon
+      .stub()
+      .rejects(new Error('close failed'));
+    const warn = sinon.stub(client.logger, 'warn');
+    const error = new Error('setup failed');
+    const poolConfig = client.getPoolSettings({
+      afterCreate(connection, done) {
+        done(error);
+      },
+    });
+
+    await assert.rejects(poolConfig.create(), (err) => err === error);
+    sinon.assert.calledOnceWithMatch(warn, sinon.match(/close failed/));
   });
 
   it('awaits async pool.validate and rejects when it returns false', async () => {

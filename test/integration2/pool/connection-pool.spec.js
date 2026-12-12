@@ -1,5 +1,6 @@
 'use strict';
 
+const assert = require('assert');
 const { expect } = require('chai');
 const knex = require('../../../lib');
 const { KnexPool } = require('../../../lib/pool');
@@ -14,6 +15,43 @@ function dbIncluded(name) {
 
 describe('connectionPool', function () {
   this.timeout(30000);
+
+  describe('postgres - pool initialization', function () {
+    if (!dbIncluded('postgres')) return;
+
+    it('closes a rejected connection before retrying with a fresh one', async function () {
+      let rejectedConnection;
+      let ended = false;
+      const db = knex({
+        client: 'pg',
+        connection: pgConnectionConfig,
+        pool: {
+          min: 0,
+          max: 1,
+          afterCreate(connection, done) {
+            if (rejectedConnection) return done(null, connection);
+            rejectedConnection = connection;
+            connection.once('end', () => {
+              ended = true;
+            });
+            connection.query('SELECT 1', (err) => {
+              done(err || new Error('setup failed'));
+            });
+          },
+        },
+      });
+
+      try {
+        await assert.rejects(db.raw('SELECT 1'), /setup failed/);
+        expect(ended).to.be.true;
+        const result = await db.raw('SELECT 1 AS value');
+        expect(result.rows[0].value).to.equal(1);
+      } finally {
+        await db.destroy();
+        if (rejectedConnection && !ended) await rejectedConnection.end();
+      }
+    });
+  });
 
   // ── PostgreSQL with native pg.Pool ──────────────────────────────
 
