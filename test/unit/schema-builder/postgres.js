@@ -1513,6 +1513,37 @@ describe('PostgreSQL SchemaBuilder', function () {
     );
   });
 
+  it('throws when adding native enum without enumName', function () {
+    expect(() => {
+      client
+        .schemaBuilder()
+        .createTable('users', function (table) {
+          table.enu('foo', ['bar', 'baz'], {
+            useNative: true,
+          });
+        })
+        .toSQL();
+    }).to.throw(
+      'Native enum on PostgreSQL requires the enumName option to name the enum type'
+    );
+  });
+
+  it('throws when adding existing native enum without enumName', function () {
+    expect(() => {
+      client
+        .schemaBuilder()
+        .table('users', function (table) {
+          table.enu('foo', [], {
+            useNative: true,
+            existingType: true,
+          });
+        })
+        .toSQL();
+    }).to.throw(
+      'Native enum on PostgreSQL requires the enumName option to name the enum type'
+    );
+  });
+
   it('adding enum with useNative and withSchema', function () {
     const schema = 'test';
     const enumName = 'foo_type';
