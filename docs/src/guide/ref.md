@@ -24,7 +24,7 @@ knex(knex.ref('users').withSchema('TenantId')).select();
 
 ### alias
 
-Alias is supported using `.alias(string)`
+Use `.as(alias)` to give a column a different name in the query result. This example selects `Id` as `UserId`:
 
 ```js
 // @sql
