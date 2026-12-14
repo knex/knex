@@ -757,26 +757,23 @@ knex('books').insert({ title: 'Alice in Wonderland' }, ['id'], {
 });
 ```
 
-If one prefers that undefined keys are replaced with `NULL` instead of `DEFAULT` one may give `useNullAsDefault` configuration parameter in knex config.
+With MySQL, Knex uses `DEFAULT` for missing values in a multi-row insert by default. Set `useNullAsDefault: true` to insert `NULL` instead.
 
 ```js
 const knex = require('knex')({
   client: 'mysql',
-  connection: {
-    host: '127.0.0.1',
-    port: 3306,
-    user: 'your_database_user',
-    password: 'your_database_password',
-    database: 'myapp_test',
-  },
   useNullAsDefault: true,
 });
 
-knex('coords').insert([{ x: 20 }, { y: 30 }, { x: 10, y: 20 }]);
+knex('coords')
+  .insert([{ x: 20 }, { y: 30 }, { x: 10, y: 20 }])
+  .toString();
 ```
 
-```js
-insert into `coords` (`x`, `y`) values (20, NULL), (NULL, 30), (10, 20)"
+The generated SQL is:
+
+```sql
+insert into `coords` (`x`, `y`) values (20, NULL), (NULL, 30), (10, 20)
 ```
 
 ### onConflict [-MS -OR -CR -RS]
