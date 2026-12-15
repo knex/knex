@@ -310,7 +310,7 @@ The same config property can be used for enabling transaction per-migration in c
 
 #### Sqlite3-specific concerns
 
-Disabling / enabling foreign key checking [has no effect within a transaction](https://sqlite.org/pragma.html#pragma_foreign_keys) on sqlite3, so features such as `.dropColumn()` cannot be emulated correctly inside of a migration-level transaction (and [can even cause data loss](https://github.com/knex/knex/pull/6315)). Knex now throws an error in these cases.
+Disabling / enabling foreign key checking [has no effect within a transaction](https://sqlite.org/pragma.html#pragma_foreign_keys) on sqlite3, so features such as `.dropColumn()` cannot be emulated correctly inside of a migration-level transaction (and [can even cause data loss](https://github.com/knex/knex/pull/6315)). Inside a transaction with foreign keys enabled, Knex throws an error instead of rebuilding a table that other tables reference with `ON DELETE CASCADE`, `SET NULL` or `SET DEFAULT`.
 
 It is recommended to write migrations intended for sqlite using `transaction: false` in your migration file, and use explicit transactions where possible if you want them. You may supply `enforceForeignCheck: false` in the call to `knex.transaction()`, which will disable foreign key checking before creating the transaction. If foreign key checking was enabled before the transaction, `PRAGMA foreign_key_check` will be run before committing the transaction to ensure the data is sound:
 
