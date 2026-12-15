@@ -203,6 +203,149 @@ for (const { driver, factory } of configs) {
         }
       });
 
+      describe('rebuilding a referenced table inside a transaction', () => {
+        const parent = 'fk_rebuild_parent';
+        const cascadeChild = 'fk_rebuild_cascade_child';
+        const setNullChild = 'fk_rebuild_set_null_child';
+        const tree = 'fk_rebuild_tree';
+
+        const changes = {
+          dropColumn: (t) => t.dropColumn('note'),
+          alter: (t) => t.string('name').nullable().alter(),
+          setNullable: (t) => t.setNullable('name'),
+        };
+
+        async function createTables(knex) {
+          await knex.schema.createTable(parent, (t) => {
+            t.increments('id');
+            t.string('name').notNullable();
+            t.string('note');
+          });
+          await knex.schema.createTable(cascadeChild, (t) => {
+            t.increments('id');
+            t.integer('parent_id')
+              .references(`${parent}.id`)
+              .onDelete('CASCADE');
+          });
+          await knex.schema.createTable(setNullChild, (t) => {
+            t.increments('id');
+            t.integer('parent_id')
+              .references(`${parent}.id`)
+              .onDelete('SET NULL');
+          });
+          await knex(parent).insert([
+            { id: 1, name: 'a' },
+            { id: 2, name: 'b' },
+          ]);
+          await knex(cascadeChild).insert([
+            { parent_id: 1 },
+            { parent_id: 2 },
+            { parent_id: 2 },
+          ]);
+          await knex(setNullChild).insert([{ parent_id: 1 }, { parent_id: 2 }]);
+        }
+
+        async function dropTables(knex) {
+          await knex.schema.dropTableIfExists(cascadeChild);
+          await knex.schema.dropTableIfExists(setNullChild);
+          await knex.schema.dropTableIfExists(parent);
+          await knex.schema.dropTableIfExists(tree);
+        }
+
+        async function childRows(knex) {
+          const [{ n: cascadeRows }] = await knex(cascadeChild).count({
+            n: '*',
+          });
+          const [{ n: setNullRefs }] = await knex(setNullChild)
+            .whereNotNull('parent_id')
+            .count({ n: '*' });
+          return { cascadeRows, setNullRefs };
+        }
+
+        for (const [name, change] of Object.entries(changes)) {
+          it(`should refuse ${name} when foreign keys are on and other tables reference the table`, async () => {
+            const knex = factory(true);
+            try {
+              await createTables(knex);
+              await expect(
+                knex.transaction((trx) => trx.schema.alterTable(parent, change))
+              ).to.eventually.be.rejectedWith(
+                /^Refusing to rebuild table `fk_rebuild_parent` inside a transaction/
+              );
+              expect(await childRows(knex)).to.deep.equal({
+                cascadeRows: 3,
+                setNullRefs: 2,
+              });
+            } finally {
+              await dropTables(knex);
+              await knex.destroy();
+            }
+          });
+
+          it(`should keep referencing rows for ${name} outside a transaction`, async () => {
+            const knex = factory(true);
+            try {
+              await createTables(knex);
+              await knex.schema.alterTable(parent, change);
+              expect(await childRows(knex)).to.deep.equal({
+                cascadeRows: 3,
+                setNullRefs: 2,
+              });
+            } finally {
+              await dropTables(knex);
+              await knex.destroy();
+            }
+          });
+        }
+
+        it('should allow the change inside a transaction when foreign keys are off', async () => {
+          const knex = factory(false);
+          try {
+            await createTables(knex);
+            await knex.transaction((trx) =>
+              trx.schema.alterTable(parent, changes.dropColumn)
+            );
+            const cols = await knex.raw(`PRAGMA table_info('${parent}')`);
+            expect(cols.map((c) => c.name)).to.deep.equal(['id', 'name']);
+            expect(await childRows(knex)).to.deep.equal({
+              cascadeRows: 3,
+              setNullRefs: 2,
+            });
+          } finally {
+            await dropTables(knex);
+            await knex.destroy();
+          }
+        });
+
+        it('should refuse to rebuild a self-referencing table', async () => {
+          const knex = factory(true);
+          try {
+            await knex.schema.createTable(tree, (t) => {
+              t.increments('id');
+              t.integer('parent_id')
+                .references(`${tree}.id`)
+                .onDelete('CASCADE');
+              t.string('note');
+            });
+            await knex(tree).insert([
+              { id: 1, parent_id: null },
+              { id: 2, parent_id: 1 },
+              { id: 3, parent_id: 2 },
+            ]);
+            await expect(
+              knex.transaction((trx) =>
+                trx.schema.alterTable(tree, (t) => t.dropColumn('note'))
+              )
+            ).to.eventually.be.rejectedWith(/^Refusing to rebuild table/);
+            const [{ n }] = await knex(tree).count({ n: '*' });
+            expect(n).to.equal(3);
+          } finally {
+            await dropTables(knex);
+            await knex.destroy();
+          }
+        });
+      });
+
       it('should fail a DDL transaction that leaves foreign key violations', async () => {
         const id = 39579; // arbitrarily chosen to be unique to this file
         const parent = `test_parent_${id}`;
