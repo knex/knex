@@ -660,8 +660,10 @@ class MySeedSource {
   getSeed(seed) {
     switch (seed) {
       case 'seed1':
-        return (knex) => {
-          /* ... */
+        return {
+          async seed(knex) {
+            /* ... */
+          },
         };
     }
   }
