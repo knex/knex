@@ -1748,12 +1748,12 @@ Example:
 
 ```js
 // {balance: bigint}[]
-const rows = await knex('accounts')
+const bigintRows = await knex('accounts')
   .select('balance')
   .options({ safeIntegers: true });
 
 // {balance: number}[]
-const rows = await knex('accounts')
+const numberRows = await knex('accounts')
   .select('balance')
   .options({ safeIntegers: false });
 ```
