@@ -183,3 +183,18 @@ knexInstance.with(
   'sql with positional bindings',
   [1]
 );
+
+// the column list can be a readonly array or tuple, see #6528
+const readonlyColumnList = ['id', 'parent_id'] as const;
+knexInstance.with('readonlyColumnList+callback', readonlyColumnList, (qb) =>
+  qb.select('id', 'parent_id').from('table')
+);
+knexInstance.with(
+  'readonlyColumnList+raw',
+  readonlyColumnList,
+  knexInstance.raw('raw')
+);
+knexInstance.with('readonlyColumnList+sql', readonlyColumnList, 'just sql');
+knexInstance.withRecursive('readonlyColumnList', readonlyColumnList, (qb) =>
+  qb.select('id', 'parent_id').from('table')
+);
