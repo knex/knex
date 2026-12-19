@@ -2021,6 +2021,56 @@ describe('Schema (misc)', () => {
             });
           });
 
+          it('preserves generated columns and their comments when renaming', async function () {
+            if (!isMysql(knex)) {
+              return this.skip();
+            }
+
+            const tableName = 'rename_generated_columns_test';
+            await knex.raw(
+              `create table ?? (
+                source_value int,
+                stored_value int generated always as (source_value * 2) stored comment 'stored comment',
+                virtual_value int generated always as (source_value + 1) virtual comment 'virtual comment',
+                plain_value int comment 'plain comment'
+              )`,
+              [tableName]
+            );
+            try {
+              await knex(tableName).insert({ source_value: 2 });
+              await knex.schema.alterTable(tableName, (table) => {
+                table.renameColumn('stored_value', 'renamed_stored');
+                table.renameColumn('virtual_value', 'renamed_virtual');
+                table.renameColumn('plain_value', 'renamed_plain');
+              });
+
+              await knex(tableName).update({ source_value: 4 });
+              expect(
+                await knex(tableName).first('renamed_stored', 'renamed_virtual')
+              ).to.deep.equal({ renamed_stored: 8, renamed_virtual: 5 });
+
+              const [columns] = await knex.raw('show full fields from ??', [
+                tableName,
+              ]);
+              const stored = columns.find(
+                (column) => column.Field === 'renamed_stored'
+              );
+              const virtual = columns.find(
+                (column) => column.Field === 'renamed_virtual'
+              );
+              const plain = columns.find(
+                (column) => column.Field === 'renamed_plain'
+              );
+              expect(stored.Extra).to.match(/stored generated/i);
+              expect(stored.Comment).to.equal('stored comment');
+              expect(virtual.Extra).to.match(/virtual generated/i);
+              expect(virtual.Comment).to.equal('virtual comment');
+              expect(plain.Comment).to.equal('plain comment');
+            } finally {
+              await knex.schema.dropTable(tableName);
+            }
+          });
+
           it('#2767 - .renameColumn should not drop the auto incremental', async () => {
             const tableName = 'rename_column_test';
 
