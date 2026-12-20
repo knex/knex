@@ -1690,6 +1690,87 @@ module.exports = function (dialect) {
       });
     });
 
+    describe('renameColumn native statement gating (#6616)', function () {
+      const ClientClass =
+        dialect === 'mysql2'
+          ? MySQL2_Client
+          : dialect === 'mariadb'
+          ? MariaDB_Client
+          : MySQL_Client;
+
+      async function renameSql(version) {
+        const config = { client: dialect };
+        if (version !== undefined) {
+          config.version = version;
+        }
+        const versionedClient = new ClientClass(config);
+        const query = versionedClient
+          .schemaBuilder()
+          .alterTable('users', (table) =>
+            table.renameColumn('old_name', 'new_name')
+          )
+          .toSQL()[0];
+
+        const queries = [];
+        const mockRunner = {
+          query(obj) {
+            if (/information_schema/i.test(obj.sql)) {
+              return Promise.resolve([[]]);
+            }
+            queries.push(obj.sql);
+            return Promise.resolve();
+          },
+        };
+
+        await query.output.call(mockRunner, [
+          { Field: 'old_name', Type: 'int', Null: 'YES' },
+        ]);
+
+        return queries;
+      }
+
+      const native =
+        'alter table `users` rename column `old_name` to `new_name`';
+
+      if (dialect === 'mariadb') {
+        it('renames with RENAME COLUMN from 10.5.2 on', async function () {
+          expect(await renameSql('10.5.2')).to.deep.equal([native]);
+          expect(await renameSql('10.6.23')).to.deep.equal([native]);
+          expect(await renameSql('11.4.2')).to.deep.equal([native]);
+        });
+
+        it('keeps the CHANGE reconstruction before 10.5.2', async function () {
+          expect((await renameSql('10.4.20'))[0]).to.match(
+            /^alter table `users` change `old_name` `new_name` int NULL$/
+          );
+        });
+      } else {
+        it('renames with RENAME COLUMN from 8.0.3 on', async function () {
+          expect(await renameSql('8.0.3')).to.deep.equal([native]);
+          expect(await renameSql('8.0.46')).to.deep.equal([native]);
+          expect(await renameSql('8.4.1')).to.deep.equal([native]);
+        });
+
+        it('keeps the CHANGE reconstruction before 8.0.3', async function () {
+          expect((await renameSql('5.7.44'))[0]).to.match(
+            /^alter table `users` change `old_name` `new_name` int NULL$/
+          );
+          expect((await renameSql('8.0.2'))[0]).to.match(
+            /^alter table `users` change `old_name` `new_name` int NULL$/
+          );
+        });
+      }
+
+      it('keeps the CHANGE reconstruction when the version is unknown', async function () {
+        expect((await renameSql(undefined))[0]).to.match(
+          /^alter table `users` change `old_name` `new_name`/
+        );
+        expect((await renameSql(null))[0]).to.match(
+          /^alter table `users` change `old_name` `new_name`/
+        );
+      });
+    });
+
     describe('dropFKRefs and createFKRefs with lowercase column names (#6391)', function () {
       // mysql2 may return INFORMATION_SCHEMA column names in lowercase,
       // which caused table names and constraint names to be `undefined`.
