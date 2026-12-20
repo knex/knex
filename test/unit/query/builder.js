@@ -5214,6 +5214,38 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('on not in with an empty array keeps the negation and clears it', () => {
+    testsql(
+      qb()
+        .select('*')
+        .from('users')
+        .join('contacts', (join) => {
+          join
+            .on('users.id', '=', 'contacts.id')
+            .onNotIn('contacts.id', [])
+            .onNull('contacts.note');
+        }),
+      {
+        mysql: {
+          sql: 'select * from `users` inner join `contacts` on `users`.`id` = `contacts`.`id` and 1 = 1 and `contacts`.`note` is null',
+          bindings: [],
+        },
+        mssql: {
+          sql: 'select * from [users] inner join [contacts] on [users].[id] = [contacts].[id] and 1 = 1 and [contacts].[note] is null',
+          bindings: [],
+        },
+        pg: {
+          sql: 'select * from "users" inner join "contacts" on "users"."id" = "contacts"."id" and 1 = 1 and "contacts"."note" is null',
+          bindings: [],
+        },
+        'pg-redshift': {
+          sql: 'select * from "users" inner join "contacts" on "users"."id" = "contacts"."id" and 1 = 1 and "contacts"."note" is null',
+          bindings: [],
+        },
+      }
+    );
+  });
+
   it('or on not in', () => {
     testsql(
       qb()
