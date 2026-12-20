@@ -3903,6 +3903,36 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('empty having in stays in the having clause', () => {
+    testsql(
+      qb()
+        .select('sku')
+        .from('sales')
+        .count({ n: '*' })
+        .groupBy('sku')
+        .having(raw('count(*)'), '>', 1)
+        .orHavingIn('sku', []),
+      {
+        mysql: {
+          sql: 'select `sku`, count(*) as `n` from `sales` group by `sku` having count(*) > ? or 1 = ?',
+          bindings: [1, 0],
+        },
+        mssql: {
+          sql: 'select [sku], count(*) as [n] from [sales] group by [sku] having count(*) > ? or 1 = ?',
+          bindings: [1, 0],
+        },
+        pg: {
+          sql: 'select "sku", count(*) as "n" from "sales" group by "sku" having count(*) > ? or 1 = ?',
+          bindings: [1, 0],
+        },
+        'pg-redshift': {
+          sql: 'select "sku", count(*) as "n" from "sales" group by "sku" having count(*) > ? or 1 = ?',
+          bindings: [1, 0],
+        },
+      }
+    );
+  });
+
   it('or having in', () => {
     testsql(
       qb()
