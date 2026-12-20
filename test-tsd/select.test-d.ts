@@ -67,6 +67,21 @@ const main = async () => {
     await knex<User>('users').select('id', 'age')
   );
 
+  interface Post {
+    id: number;
+    user_id: number;
+    created_at: Date;
+  }
+  expectType<{ id: number; last_post: Date | null }[]>(
+    await knex<User>('users').select<{ id: number; last_post: Date | null }[]>(
+      'users.id',
+      knex<Post>('posts')
+        .max('posts.created_at')
+        .whereRaw('posts.user_id = users.id')
+        .as('last_post')
+    )
+  );
+
   expectType<User[]>(
     await knex<User>('users').joinRaw(
       `JOIN (
