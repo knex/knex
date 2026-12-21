@@ -17,6 +17,49 @@ for (const { driver, factory } of configs) {
   const knexUnchecked = factory(false);
 
   describe(`Sqlite3 dialect (${driver})`, () => {
+    it('preserves generated columns when rebuilding a table (#5787)', async () => {
+      const knex = factory(true);
+      const items = 'issue_5787_items';
+      try {
+        await knex.schema.createTable(items, (table) => {
+          table.integer('id');
+          table.specificType(
+            'code',
+            'INT GENERATED ALWAYS AS (id + 1) VIRTUAL'
+          );
+          table.integer('price');
+          table.specificType('total', 'INT AS (price * 2) STORED');
+          table.text('note');
+        });
+        await knex(items).insert({ id: 1, price: 5, note: 'test' });
+
+        await knex.schema.alterTable(items, (table) => {
+          table.integer('price').notNullable().alter();
+        });
+        expect(await knex(items).first()).to.deep.equal({
+          id: 1,
+          code: 2,
+          price: 5,
+          total: 10,
+          note: 'test',
+        });
+
+        await knex.schema.alterTable(items, (table) => {
+          table.dropColumn('note');
+        });
+        await knex(items).update({ id: 2, price: 7 });
+        expect(await knex(items).first()).to.deep.equal({
+          id: 2,
+          code: 3,
+          price: 7,
+          total: 14,
+        });
+      } finally {
+        await knex.schema.dropTableIfExists(items);
+        await knex.destroy();
+      }
+    });
+
     describe('strict transactions', () => {
       /** @type {Client_SQLite3} checked */
       let checked;
