@@ -159,6 +159,26 @@ const main = async () => {
     await knexInstance<User>('user').where('name', ['a', 'b', 'c'])
   );
 
+  // A subquery as the column, #3490.
+  expectType<User[]>(
+    await knexInstance<User>('users').where(
+      knexInstance('pets')
+        .count('*')
+        .where('pets.ownerId', knexInstance.ref('users.id')),
+      '>=',
+      2
+    )
+  );
+
+  expectType<User[]>(
+    await knexInstance<User>('users').orWhere(
+      knexInstance('pets')
+        .count('*')
+        .where('pets.ownerId', knexInstance.ref('users.id')),
+      0
+    )
+  );
+
   expectType<User[]>(
     await knexInstance('users_inferred').where('name', ['a', 'b', 'c'])
   );
