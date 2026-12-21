@@ -1758,6 +1758,17 @@ declare namespace Knex {
       operator: string,
       right: QueryBuilder<TRecordInner, TResultInner>
     ): QueryBuilder<TRecord, TResult>;
+
+    <TRecordInner extends {}, TResultInner>(
+      left: QueryBuilder<TRecordInner, TResultInner>,
+      value: Value | null
+    ): QueryBuilder<TRecord, TResult>;
+
+    <TRecordInner extends {}, TResultInner>(
+      left: QueryBuilder<TRecordInner, TResultInner>,
+      operator: string,
+      right: Value | QueryBuilder | null
+    ): QueryBuilder<TRecord, TResult>;
   }
 
   interface WhereRaw<TRecord extends {} = any, TResult = unknown[]>
@@ -2027,7 +2038,7 @@ declare namespace Knex {
     ): QueryBuilder<TRecord, TResult>;
 
     (
-      column: string | Raw,
+      column: string | Raw | QueryBuilder,
       operator: string,
       value: Value | QueryBuilder | null
     ): QueryBuilder<TRecord, TResult>;

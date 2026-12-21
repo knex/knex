@@ -34,4 +34,20 @@ const main = async () => {
       .havingNotNull('age')
       .orHavingNotNull('name')
   );
+
+  // A subquery as the column, #3490.
+  expectType<User[]>(
+    await knex<User>('users')
+      .groupBy('id')
+      .having(
+        knex('pets').count('*').where('pets.ownerId', knex.ref('users.id')),
+        '>',
+        1
+      )
+      .orHaving(
+        knex('pets').count('*').where('pets.ownerId', knex.ref('users.id')),
+        '<',
+        9
+      )
+  );
 };

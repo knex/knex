@@ -9174,6 +9174,75 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('where with a subquery as the column, #3490', () => {
+    const count = (kind) =>
+      qb()
+        .count('*')
+        .from('pets')
+        .whereColumn('pets.ownerId', 'persons.id')
+        .where('pets.kind', kind);
+    testsql(
+      qb()
+        .select('*')
+        .from('persons')
+        .where(count('dog'), '>=', 2)
+        .orWhere(count('cat'), 0),
+      {
+        mysql: {
+          sql: 'select * from `persons` where (select count(*) from `pets` where `pets`.`ownerId` = `persons`.`id` and `pets`.`kind` = ?) >= ? or (select count(*) from `pets` where `pets`.`ownerId` = `persons`.`id` and `pets`.`kind` = ?) = ?',
+          bindings: ['dog', 2, 'cat', 0],
+        },
+        pg: {
+          sql: 'select * from "persons" where (select count(*) from "pets" where "pets"."ownerId" = "persons"."id" and "pets"."kind" = ?) >= ? or (select count(*) from "pets" where "pets"."ownerId" = "persons"."id" and "pets"."kind" = ?) = ?',
+          bindings: ['dog', 2, 'cat', 0],
+        },
+        mssql: {
+          sql: 'select * from [persons] where (select count(*) from [pets] where [pets].[ownerId] = [persons].[id] and [pets].[kind] = ?) >= ? or (select count(*) from [pets] where [pets].[ownerId] = [persons].[id] and [pets].[kind] = ?) = ?',
+          bindings: ['dog', 2, 'cat', 0],
+        },
+        oracledb: {
+          sql: 'select * from "persons" where (select count(*) from "pets" where "pets"."ownerId" = "persons"."id" and "pets"."kind" = ?) >= ? or (select count(*) from "pets" where "pets"."ownerId" = "persons"."id" and "pets"."kind" = ?) = ?',
+          bindings: ['dog', 2, 'cat', 0],
+        },
+      }
+    );
+  });
+
+  it('having with a subquery as the column, #3490', () => {
+    const count = (kind) =>
+      qb()
+        .count('*')
+        .from('pets')
+        .whereColumn('pets.ownerId', 'persons.id')
+        .where('pets.kind', kind);
+    testsql(
+      qb()
+        .select('persons.id')
+        .from('persons')
+        .groupBy('persons.id')
+        .having(count('dog'), '>', 1)
+        .orHaving(count('cat'), '<', 9),
+      {
+        mysql: {
+          sql: 'select `persons`.`id` from `persons` group by `persons`.`id` having (select count(*) from `pets` where `pets`.`ownerId` = `persons`.`id` and `pets`.`kind` = ?) > ? or (select count(*) from `pets` where `pets`.`ownerId` = `persons`.`id` and `pets`.`kind` = ?) < ?',
+          bindings: ['dog', 1, 'cat', 9],
+        },
+        pg: {
+          sql: 'select "persons"."id" from "persons" group by "persons"."id" having (select count(*) from "pets" where "pets"."ownerId" = "persons"."id" and "pets"."kind" = ?) > ? or (select count(*) from "pets" where "pets"."ownerId" = "persons"."id" and "pets"."kind" = ?) < ?',
+          bindings: ['dog', 1, 'cat', 9],
+        },
+        mssql: {
+          sql: 'select [persons].[id] from [persons] group by [persons].[id] having (select count(*) from [pets] where [pets].[ownerId] = [persons].[id] and [pets].[kind] = ?) > ? or (select count(*) from [pets] where [pets].[ownerId] = [persons].[id] and [pets].[kind] = ?) < ?',
+          bindings: ['dog', 1, 'cat', 9],
+        },
+        oracledb: {
+          sql: 'select "persons"."id" from "persons" group by "persons"."id" having (select count(*) from "pets" where "pets"."ownerId" = "persons"."id" and "pets"."kind" = ?) > ? or (select count(*) from "pets" where "pets"."ownerId" = "persons"."id" and "pets"."kind" = ?) < ?',
+          bindings: ['dog', 1, 'cat', 9],
+        },
+      }
+    );
+  });
+
   it('correctly orders parameters when selecting from subqueries, #704', () => {
     const subquery = qb()
       .select(raw('? as f', ['inner raw select']))
