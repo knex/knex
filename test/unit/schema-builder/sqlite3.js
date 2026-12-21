@@ -1019,6 +1019,21 @@ describe('SQLite SchemaBuilder', function () {
     );
   });
 
+  it('omits generated columns from the table rebuild query', async function () {
+    const ddl = client.ddl({ tableNameRaw: 'items' });
+    sinon.stub(ddl, 'getTableSql').resolves({
+      createTable:
+        'CREATE TABLE items (id INT, code INT GENERATED ALWAYS AS (id + 1) VIRTUAL, price INT, total INT AS (price * 2) STORED, `item"label` TEXT)',
+      createIndices: [],
+    });
+    sinon.stub(ddl, 'isForeignCheckEnabled').resolves(false);
+
+    const { sql } = await ddl.setNullable('price', false);
+    expect(sql[1]).to.equal(
+      `INSERT INTO "${ddl.alteredName}" SELECT "id", "price", "item""label" FROM "items";`
+    );
+  });
+
   it('allows for on delete cascade with foreign keys, #166', function () {
     tableSql = client
       .schemaBuilder()
