@@ -6383,6 +6383,57 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('order by, case-insensitive nulls on postgres and oracledb', () => {
+    testsql(
+      qb()
+        .from('users')
+        .orderBy('foo', 'DESC', 'FIRST')
+        .orderBy([{ column: 'bar', order: 'ASC', nulls: 'LAST' }]),
+      {
+        pg: {
+          sql: 'select * from "users" order by "foo" DESC nulls first, "bar" ASC nulls last',
+        },
+        'pg-redshift': {
+          sql: 'select * from "users" order by "foo" DESC nulls first, "bar" ASC nulls last',
+        },
+        oracledb: {
+          sql: 'select * from "users" order by "foo" DESC nulls first, "bar" ASC nulls last',
+        },
+      }
+    );
+  });
+
+  it('throws on invalid nulls option in order by for postgres and oracledb', () => {
+    for (const clientName of ['pg', 'pg-redshift', 'oracledb']) {
+      const client = clients[clientName];
+      expect(() => {
+        client
+          .queryBuilder()
+          .from('users')
+          .orderBy('foo', 'asc', 'first, (select 1)')
+          .toSQL();
+      }).to.throw('The nulls option "first, (select 1)" is not permitted');
+
+      expect(() => {
+        client
+          .queryBuilder()
+          .from('users')
+          .orderBy([{ column: 'foo', order: 'desc', nulls: 'invalid' }])
+          .toSQL();
+      }).to.throw('The nulls option "invalid" is not permitted');
+
+      expect(() => {
+        client
+          .queryBuilder()
+          .from('users')
+          .orderBy(raw('foo'), 'asc', 'first; drop table users')
+          .toSQL();
+      }).to.throw(
+        'The nulls option "first; drop table users" is not permitted'
+      );
+    }
+  });
+
   it('update method with joins mysql', () => {
     testsql(
       qb()
