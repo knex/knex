@@ -275,5 +275,85 @@ for (const { driver, factory } of configs) {
         );
       });
     });
+
+    describe('adding a column with a foreign key (issue #5367)', () => {
+      const department = 'issue_5367_department';
+      const position = 'issue_5367_position';
+      const employee = 'issue_5367_employee';
+
+      /** @type {import('../../../types/index').Knex} */
+      let knex;
+
+      beforeEach(async () => {
+        knex = factory(true);
+        await knex.schema.createTable(department, (t) => {
+          t.increments('id');
+          t.text('name');
+        });
+        await knex.schema.createTable(position, (t) => {
+          t.increments('id');
+          t.integer('department_id').references(`${department}.id`);
+        });
+        await knex.schema.createTable(employee, (t) => {
+          t.increments('id');
+        });
+        await knex(department).insert({ id: 1, name: 'Sales' });
+        await knex(position).insert({ id: 1, department_id: 1 });
+        await knex(employee).insert({ id: 1 });
+      });
+
+      afterEach(async () => {
+        await knex.schema.dropTableIfExists(position);
+        await knex.schema.dropTableIfExists(department);
+        await knex.schema.dropTableIfExists(employee);
+        await knex.destroy();
+      });
+
+      it('adds the column to a referenced table inside a transaction', async () => {
+        await knex.transaction((trx) =>
+          trx.schema.alterTable(department, (t) => {
+            t.integer('handler_id')
+              .nullable()
+              .references(`${employee}.id`)
+              .onDelete('SET NULL');
+          })
+        );
+
+        const fks = await knex.raw(`PRAGMA foreign_key_list(${department})`);
+        expect(fks).to.have.length(1);
+        expect(fks[0]).to.include({
+          table: employee,
+          from: 'handler_id',
+          to: 'id',
+          on_delete: 'SET NULL',
+        });
+        expect(await knex(position).select('id', 'department_id')).to.eql([
+          { id: 1, department_id: 1 },
+        ]);
+
+        await knex(department).update({ handler_id: 1 });
+        await knex(employee).del();
+        expect(await knex(department).select('id', 'handler_id')).to.eql([
+          { id: 1, handler_id: null },
+        ]);
+      });
+
+      it('still adds a foreign key column with a non-null default', async () => {
+        await knex.schema.alterTable(department, (t) => {
+          t.integer('handler_id').defaultTo(1).references(`${employee}.id`);
+        });
+
+        const fks = await knex.raw(`PRAGMA foreign_key_list(${department})`);
+        expect(fks).to.have.length(1);
+        expect(fks[0]).to.include({
+          table: employee,
+          from: 'handler_id',
+          to: 'id',
+        });
+        expect(await knex(department).select('id', 'handler_id')).to.eql([
+          { id: 1, handler_id: 1 },
+        ]);
+      });
+    });
   });
 }
