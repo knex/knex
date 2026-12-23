@@ -85,6 +85,21 @@ describe('Views', () => {
             });
         });
 
+        it('create view with a negative number bound after a minus sign', async () => {
+          await knex.schema.createView('view_test', function (view) {
+            view.as(
+              knex('table_view')
+                .select('a', 'b')
+                .whereRaw('b = 10-? and a <> ?', [-2, '\nor 1 = 1 --'])
+            );
+          });
+
+          const results = await knex.select(['a', 'b']).from('view_test');
+          expect(results).to.have.length(1);
+          assertNumber(knex, results[0].b, 12);
+          expect(results[0].a).to.be.equal('test2');
+        });
+
         it('create view without columns', async () => {
           await knex.schema
             .createView('view_test', function (view) {
