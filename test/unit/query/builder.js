@@ -152,6 +152,22 @@ function testFailure(chain, error, selectedClients) {
   });
 }
 
+describe('Inlining bindings', () => {
+  Object.keys(clients).forEach((key) => {
+    it(`does not start a comment when a negative number follows a minus sign: ${key}`, () => {
+      const inline = (sql, bindings) =>
+        clients[key].raw(sql, bindings).toQuery();
+
+      expect(inline('select 10-?, ?', [-2, 'a'])).to.equal(
+        "select 10- -2, 'a'"
+      );
+      expect(inline('select 10-?, -?, ?', [2, 3, -4])).to.equal(
+        'select 10-2, -3, -4'
+      );
+    });
+  });
+});
+
 describe('Custom identifier wrapping', () => {
   const customWrapperConfig = {
     wrapIdentifier: (value, clientImpl, context) => {
