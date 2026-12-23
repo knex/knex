@@ -396,6 +396,47 @@ describe('Custom identifier wrapping', () => {
   });
 });
 
+describe('Identifiers containing question marks', () => {
+  // A '?' inside a quoted identifier is still treated as a binding
+  // placeholder by downstream substitution layers (e.g. the mysqljs
+  // driver formatting), shifting every real binding by one. Reject it
+  // the same way comment() rejects '?'.
+  it('should throw when a selected column contains a question mark', () => {
+    testFailure(
+      qb().select('a?b').from('users').where('id', 1),
+      'Cannot include ? in identifier'
+    );
+  });
+
+  it('should throw when a table name contains a question mark', () => {
+    testFailure(
+      qb().select('*').from('us?ers'),
+      'Cannot include ? in identifier'
+    );
+  });
+
+  it('should throw when an inserted object key contains a question mark', () => {
+    testFailure(
+      qb().from('users').insert({ 'a?b': 1 }),
+      'Cannot include ? in identifier'
+    );
+  });
+
+  it('should throw when a where object key contains a question mark', () => {
+    testFailure(
+      qb().select('*').from('users').where({ 'a?b': 1 }),
+      'Cannot include ? in identifier'
+    );
+  });
+
+  it('should throw when an alias contains a question mark', () => {
+    testFailure(
+      qb().select('id as a?b').from('users'),
+      'Cannot include ? in identifier'
+    );
+  });
+});
+
 describe('QueryBuilder', () => {
   it('basic select', () => {
     testsql(qb().select('*').from('users'), {
