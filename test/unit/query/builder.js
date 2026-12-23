@@ -9024,6 +9024,55 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('row_number ignores invalid analytic direction values, #6629', function () {
+    testsql(
+      qb()
+        .select('*')
+        .from('accounts')
+        .rowNumber(
+          null,
+          { column: 'email', order: 'desc) , (select pg_sleep(5)) --' },
+          [{ column: 'address', order: 'asc; drop table accounts' }]
+        ),
+      {
+        mssql: {
+          sql: 'select *, row_number() over (partition by [address] asc order by [email] asc) from [accounts]',
+        },
+        pg: {
+          sql: 'select *, row_number() over (partition by "address" asc order by "email" asc) from "accounts"',
+        },
+        oracledb: {
+          sql: 'select *, row_number() over (partition by "address" asc order by "email" asc) from "accounts"',
+        },
+      }
+    );
+  });
+
+  it('rank ignores invalid analytic direction values from callback, #6629', function () {
+    testsql(
+      qb()
+        .select('*')
+        .from('accounts')
+        .rank(null, function () {
+          this.orderBy('email', 'desc; drop table accounts').partitionBy(
+            'address',
+            'desc'
+          );
+        }),
+      {
+        mssql: {
+          sql: 'select *, rank() over (partition by [address] desc order by [email] asc) from [accounts]',
+        },
+        pg: {
+          sql: 'select *, rank() over (partition by "address" desc order by "email" asc) from "accounts"',
+        },
+        oracledb: {
+          sql: 'select *, rank() over (partition by "address" desc order by "email" asc) from "accounts"',
+        },
+      }
+    );
+  });
+
   it('allows sub-query function on insert, #427', function () {
     testsql(
       qb()
