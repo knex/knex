@@ -104,4 +104,49 @@ describe('better-sqlite3 unit tests', () => {
       expect(connection.readonly).to.equal(false);
     });
   });
+
+  describe('where values', () => {
+    const qb = knex({ client: 'better-sqlite3', useNullAsDefault: true });
+    const expectedError =
+      'The values in where clause must not be object or array.';
+
+    it('should pass with plain values and with whereIn', () => {
+      expect(qb('users').select('*').where('id', '=', 1).toString()).to.equal(
+        'select * from `users` where `id` = 1'
+      );
+      expect(qb('users').select('*').whereIn('id', [5, 6]).toString()).to.equal(
+        'select * from `users` where `id` in (5, 6)'
+      );
+    });
+
+    it('should fail if an array is given as a basic where value #6161', () => {
+      expect(() =>
+        qb('users').select('*').where('id', '=', [5, 6]).toString()
+      ).to.throw(expectedError);
+    });
+
+    it('should fail if an object is given as a basic where value #6161', () => {
+      expect(() =>
+        qb('users').select('*').where('id', '=', { test: 'test' }).toString()
+      ).to.throw(expectedError);
+    });
+
+    it('should fail if a where object value is an array #6161', () => {
+      expect(() =>
+        qb('users')
+          .select('*')
+          .where({ id: [5, 6] })
+          .toString()
+      ).to.throw(expectedError);
+    });
+
+    it('should fail if a raw where binding is an array #6161', () => {
+      expect(() =>
+        qb('users')
+          .select('*')
+          .where(qb.raw('?? = ?', ['id', [5, 6]]))
+          .toString()
+      ).to.throw(expectedError);
+    });
+  });
 });
