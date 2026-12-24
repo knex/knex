@@ -21,6 +21,7 @@ describe('Query Building Tests', function () {
 
   require('./unit/query/builder');
   require('./unit/query/formatter');
+  require('./unit/query/raw');
   require('./unit/query/string');
   require('./unit/schema-builder/mysql')('mysql');
   require('./unit/schema-builder/mysql')('mysql2');
