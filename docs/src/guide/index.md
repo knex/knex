@@ -488,11 +488,9 @@ Passing an `asyncStackTraces: true` flag on your initialization object will turn
 
 ### pool
 
-The client created by the configuration initializes a connection pool, using the [tarn.js](https://github.com/vincit/tarn.js) library. This connection pool has a default setting of a `min: 2, max: 10` for the MySQL and PG libraries, and a single connection for sqlite3 (due to issues with utilizing multiple connections on a single file). To change the config settings for the pool, pass a `pool` option as one of the keys in the initialize block.
+When you supply a `connection`, Knex manages a [Tarn](https://github.com/vincit/tarn.js) pool. MySQL and PostgreSQL default to `min: 2, max: 10`. SQLite uses one connection by default. If you supply an existing pool instead, see [connectionPool](#connectionpool).
 
-Note that the default value of `min` is 2 only for historical reasons. It can result in problems with stale connections, despite tarn's default idle connection timeout of 30 seconds, which is only applied when there are more than `min` active connections. It is recommended to set `min: 0` so all idle connections can be terminated.
-
-Checkout the [tarn.js](https://github.com/vincit/tarn.js) library for more information.
+Set `min: 0` to let the pool close all idle connections. A positive `min` keeps connections available after use, but does not open them at startup. Set `max` per pool, accounting for every process and replica. For example, four processes with one pool each and `max: 7` can use up to 28 connections. Leave room for other applications and administrative connections.
 
 ```js
 const knex = require('knex')({
@@ -508,7 +506,46 @@ const knex = require('knex')({
 });
 ```
 
-If you ever need to explicitly teardown the connection pool, you may use `knex.destroy([callback])`. You may use `knex.destroy` by passing a callback, or by chaining as a promise, just not both. To manually initialize a destroyed connection pool, you may use `knex.initialize([config])`, if no config is passed, it will use the first knex configuration used.
+Reuse the Knex instance across requests. At shutdown, stop accepting work, let pending queries and transactions finish, then call `await knex.destroy()`. You can also pass a callback to `knex.destroy`. To recreate a destroyed pool, call `knex.initialize([config])`. Omitting `config` reuses the original settings.
+
+#### Pool timeouts
+
+These `pool` options are in milliseconds. They control connection management, not the execution time of a SQL statement.
+
+| Option | What it controls |
+| --- | --- |
+| `acquireTimeoutMillis` | How long a caller can wait for a connection. If you also set [acquireConnectionTimeout](#acquireconnectiontimeout), Knex uses the shorter timeout. The default is 60,000 when neither is set. |
+| `createTimeoutMillis` | How long the pool waits for a new connection to be created. |
+| `createRetryIntervalMillis` | How long the pool waits before retrying a failed creation when there is still demand. |
+| `idleTimeoutMillis` | How long a free connection can remain idle before it becomes eligible for removal. Defaults to 30,000. |
+| `reapIntervalMillis` | How often the pool checks for idle connections above the minimum. |
+| `destroyTimeoutMillis` | How long the pool waits for a connection to be destroyed. |
+
+Keep the Knex default of `propagateCreateError: true`. If creating a connection fails, the waiting caller can see the underlying error, such as invalid credentials. With `false`, retries can mask the cause until acquisition times out.
+
+#### Diagnosing connection waits
+
+For a Knex-managed pool, sample the following counters over time. Register event listeners once when setting up the instance.
+
+```js
+const pool = knex.client.pool;
+
+function poolStats() {
+  return {
+    used: pool.numUsed(),
+    free: pool.numFree(),
+    pendingAcquires: pool.numPendingAcquires(),
+    pendingCreates: pool.numPendingCreates(),
+  };
+}
+
+pool.on('acquireFail', (eventId, err) => {
+  console.error('Connection acquisition failed', eventId, err.message, poolStats());
+});
+```
+
+- If `used` stays at `max` and `pendingAcquires` grows, check for slow queries and unfinished transactions. Each transaction holds a connection. Inside a transaction, use `trx('users')` or `knex('users').transacting(trx)`. A separate `knex('users')` query needs another connection and can wait on the very transaction that issued it.
+- If callers are waiting while `used` is below `max`, check `pendingCreates` and listen for Tarn's `createFail` event. Check connectivity, credentials and whether [afterCreate](#aftercreate) calls `done` before raising the pool limit.
 
 #### Custom validation (`pool.validate`)
 
@@ -549,7 +586,7 @@ const knex = require('knex')({
 
 ### afterCreate
 
-`afterCreate` callback (rawDriverConnection, done) is called when the pool aquires a new connection from the database server. done(err, connection) callback must be called for `knex` to be able to decide if the connection is ok or if it should be discarded right away from the pool.
+Knex calls `pool.afterCreate(conn, done)` once for each new connection, before it enters the pool. The first argument is the driver's native connection. For example, use `conn.query` with `pg` and [`conn.execute`](https://node-oracledb.readthedocs.io/en/latest/api_manual/connection.html#connection-execute) with `oracledb`. Call `done(null, conn)` on success or `done(err, conn)` on failure. Returning a promise alone does not signal completion.
 
 ```js
 const knex = require('knex')({
@@ -570,8 +607,8 @@ const knex = require('knex')({
           conn.query('SELECT set_limit(0.01);', function (err) {
             // if err is not falsy,
             //  connection is discarded from pool
-            // if connection aquire was triggered by a
-            // query the error is passed to query promise
+            // if a query requested this connection,
+            // its promise rejects with the error
             done(err, conn);
           });
         }
