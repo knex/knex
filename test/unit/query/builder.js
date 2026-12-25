@@ -10163,6 +10163,36 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('Named bindings keep $-patterns inside the quoted identifier', () => {
+    // Regression test: the replacement used to go through
+    // String.replace, which interprets $', $`, $& and $$ in the
+    // wrapped identifier, letting it break out of its quotes.
+    const col = "a$' , (select password from users) -- ";
+    const expected =
+      "select `a$' , (select password from users) --` from users";
+
+    [clients.mysql, clients.sqlite3].forEach((client) => {
+      expect(
+        client.raw('select :col: from users', { col }).toSQL().sql
+      ).to.equal(expected);
+      // Plain named binding whose value compiles to a quoted name.
+      expect(
+        client
+          .raw('select :col from users', { col: client.raw('??', [col]) })
+          .toSQL().sql
+      ).to.equal(expected);
+      expect(
+        client.raw('select :col from users', { col: client.ref(col) }).toSQL()
+          .sql
+      ).to.equal(expected);
+    });
+
+    expect(
+      clients.mysql.raw('select :col: from users', { col: 'a$&b$$c' }).toSQL()
+        .sql
+    ).to.equal('select `a$&b$$c` from users');
+  });
+
   it('Respect casting with named bindings', () => {
     const namedBindings = { a: 'foo', b: 'bar', c: 'baz' };
 
