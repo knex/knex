@@ -9685,6 +9685,74 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('#6640 - allows an hint comment on update', () => {
+    testsql(
+      qb()
+        .from('testtable')
+        .hintComment('hint()')
+        .update({ column: 'value' })
+        .where('id', 1),
+      {
+        mysql: {
+          sql: 'update /*+ hint() */ `testtable` set `column` = ? where `id` = ?',
+          bindings: ['value', 1],
+        },
+        oracledb: {
+          sql: 'update /*+ hint() */ "testtable" set "column" = ? where "id" = ?',
+          bindings: ['value', 1],
+        },
+        mssql: {
+          sql: 'update /*+ hint() */ [testtable] set [column] = ? where [id] = ?;select @@rowcount',
+          bindings: ['value', 1],
+        },
+        pg: {
+          sql: 'update /*+ hint() */ "testtable" set "column" = ? where "id" = ?',
+          bindings: ['value', 1],
+        },
+        'pg-redshift': {
+          sql: 'update /*+ hint() */ "testtable" set "column" = ? where "id" = ?',
+          bindings: ['value', 1],
+        },
+        sqlite3: {
+          sql: 'update /*+ hint() */ `testtable` set `column` = ? where `id` = ?',
+          bindings: ['value', 1],
+        },
+      }
+    );
+  });
+
+  it('#6640 - allows an hint comment on delete', () => {
+    testsql(
+      qb().from('testtable').hintComment('hint()').delete().where('id', 1),
+      {
+        mysql: {
+          sql: 'delete /*+ hint() */ from `testtable` where `id` = ?',
+          bindings: [1],
+        },
+        oracledb: {
+          sql: 'delete /*+ hint() */ from "testtable" where "id" = ?',
+          bindings: [1],
+        },
+        mssql: {
+          sql: 'delete /*+ hint() */ from [testtable] where [id] = ?;select @@rowcount',
+          bindings: [1],
+        },
+        pg: {
+          sql: 'delete /*+ hint() */ from "testtable" where "id" = ?',
+          bindings: [1],
+        },
+        'pg-redshift': {
+          sql: 'delete /*+ hint() */ from "testtable" where "id" = ?',
+          bindings: [1],
+        },
+        sqlite3: {
+          sql: 'delete /*+ hint() */ from `testtable` where `id` = ?',
+          bindings: [1],
+        },
+      }
+    );
+  });
+
   it('#4199 - allows multiple hint comments', () => {
     testsql(
       qb()
