@@ -656,6 +656,31 @@ describe('knex', () => {
 
       return knex.destroy();
     });
+
+    it('rejects for an unknown isolationLevel instead of throwing synchronously', async () => {
+      const knex = Knex(sqliteConfig);
+      let containerRan = false;
+      let promise;
+      expect(() => {
+        promise = knex.transaction(
+          async () => {
+            containerRan = true;
+          },
+          { isolationLevel: 'bogus' }
+        );
+      }).to.not.throw();
+
+      let error;
+      try {
+        await promise;
+      } catch (err) {
+        error = err;
+      }
+      expect(error).to.be.an('error');
+      expect(error.message).to.include('Invalid isolationLevel');
+      expect(containerRan).to.equal(false);
+      return knex.destroy();
+    });
   });
 
   describe('async stack traces', () => {
