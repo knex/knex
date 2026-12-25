@@ -7395,6 +7395,34 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('lock only some tables for share, no key update and key share with array (#6641)', () => {
+    const base = () => qb().select('*').from('foo').where('bar', '=', 'baz');
+    testsql(base().forShare(['lo', 'rem']), {
+      pg: {
+        sql: 'select * from "foo" where "bar" = ? for share of "lo", "rem"',
+        bindings: ['baz'],
+      },
+    });
+    testsql(base().forNoKeyUpdate(['lo', 'rem']), {
+      pg: {
+        sql: 'select * from "foo" where "bar" = ? for no key update of "lo", "rem"',
+        bindings: ['baz'],
+      },
+    });
+    testsql(base().forKeyShare(['lo', 'rem']), {
+      pg: {
+        sql: 'select * from "foo" where "bar" = ? for key share of "lo", "rem"',
+        bindings: ['baz'],
+      },
+    });
+    testsql(base().forShare('lo', 'rem'), {
+      pg: {
+        sql: 'select * from "foo" where "bar" = ? for share of "lo", "rem"',
+        bindings: ['baz'],
+      },
+    });
+  });
+
   it('lock only some tables for update with explicit schema (#5053)', () => {
     testsql(
       qb()
