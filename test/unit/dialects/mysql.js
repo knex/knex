@@ -13,6 +13,28 @@ describe('MySQL unit tests', () => {
     },
   });
 
+  it('separates transaction characteristics with a comma', async () => {
+    const statements = [];
+    const connection = {
+      query({ sql }, bindings, callback) {
+        statements.push(sql);
+        callback(null, []);
+      },
+    };
+
+    await qb.transaction(async () => {}, {
+      connection,
+      isolationLevel: 'serializable',
+      readOnly: true,
+    });
+
+    expect(statements).to.deep.equal([
+      'SET TRANSACTION ISOLATION LEVEL serializable, READ ONLY;',
+      'BEGIN;',
+      'COMMIT;',
+    ]);
+  });
+
   it('should pass with plain values or with emtpy raw bindings', () => {
     expect(qb('users').select('*').where('id', '=', 1).toString()).to.equal(
       'select * from `users` where `id` = 1'
