@@ -188,6 +188,8 @@ books.forEach((book) => (book.catalogue_id = ids2[0]));
 await sameTrx('books').insert(books);
 ```
 
+On PostgreSQL, a serialization failure or a deferred constraint violation can surface when committing, even if every statement succeeded. In a manually managed transaction, await `trx.commit()` so you can handle the error. A failed `COMMIT` rejects both `trx.commit()` and `trx.executionPromise` with the same error.
+
 You can access the promise that gets resolved after transaction is rolled back explicitly by user or committed, or rejected if it gets rolled back by DB itself, when using either way of creating transaction, from field `executionPromise`:
 
 ```ts
