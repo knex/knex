@@ -1235,6 +1235,42 @@ describe('Selects', function () {
         }
       });
 
+      it('lock methods accept an array of tables, #6641', async function () {
+        if (!isPostgreSQL(knex)) {
+          return this.skip();
+        }
+
+        await knex('test_default_table').truncate();
+        await knex('test_default_table2').truncate();
+        await knex('test_default_table').insert({
+          string: 'making sure there is a row to lock',
+          tinyint: 1,
+        });
+        await knex('test_default_table2').insert({
+          string: 'making sure there is a row to lock',
+          tinyint: 1,
+        });
+
+        const query = () =>
+          knex
+            .select('*')
+            .from('test_default_table')
+            .innerJoin(
+              'test_default_table2',
+              'test_default_table.tinyint',
+              'test_default_table2.tinyint'
+            );
+
+        for (const method of ['forShare', 'forNoKeyUpdate', 'forKeyShare']) {
+          const rows = await knex.transaction((trx) =>
+            query()
+              .transacting(trx)
+              [method](['test_default_table', 'test_default_table2'])
+          );
+          expect(rows).to.have.lengthOf(1);
+        }
+      });
+
       it('select from subquery', async function () {
         const result = await knex('accounts').select().orderBy('id');
 
