@@ -7423,6 +7423,32 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('lock methods accept no tables, separate tables or an array of tables (#6641)', () => {
+    const clauses = {
+      forUpdate: 'for update',
+      forShare: 'for share',
+      forNoKeyUpdate: 'for no key update',
+      forKeyShare: 'for key share',
+    };
+    const lock = (method, ...tables) => {
+      const query = qb().select('*').from('foo');
+      return query[method](...tables);
+    };
+
+    for (const [method, clause] of Object.entries(clauses)) {
+      const all = `select * from "foo" ${clause}`;
+      const one = `${all} of "lo"`;
+      const both = `${all} of "lo", "rem"`;
+
+      testsql(lock(method), { pg: all });
+      testsql(lock(method, []), { pg: all });
+      testsql(lock(method, 'lo'), { pg: one });
+      testsql(lock(method, ['lo']), { pg: one });
+      testsql(lock(method, 'lo', 'rem'), { pg: both });
+      testsql(lock(method, ['lo', 'rem']), { pg: both });
+    }
+  });
+
   it('lock only some tables for update with explicit schema (#5053)', () => {
     testsql(
       qb()
