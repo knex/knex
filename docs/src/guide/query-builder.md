@@ -2186,6 +2186,16 @@ knex('users').whereJsonPath('json_col', '$.age', '>', 18);
 knex('users').whereJsonPath('json_col', '$.name', '=', 'username');
 ```
 
+Use `is` or `is not` with `null` (or the string `'NULL'`) to test whether the database's JSON extraction function returns SQL `NULL`. A missing path and an explicit JSON `null` may give different results depending on the database. For example, PostgreSQL distinguishes them, while SQLite returns SQL `NULL` for both.
+
+```js
+// @sql
+knex('users').whereJsonPath('json_col', '$.admin', 'is', null);
+
+// @sql
+knex('users').whereJsonPath('json_col', '$.admin', 'is not', null);
+```
+
 ### whereJsonSupersetOf [-SQ -MS -OR -RS]
 
 **.whereJsonSupersetOf(column, string|json|builder|raw)**

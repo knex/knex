@@ -12096,6 +12096,61 @@ describe('QueryBuilder', () => {
         );
       });
 
+      it('checks json paths for SQL null without binding a value', () => {
+        testsql(
+          qb()
+            .from('users')
+            .whereJsonPath('address', '$.city', 'IS', 'NULL')
+            .orWhereJsonPath('address', '$.street', 'is not', null),
+          {
+            pg: {
+              sql: 'select * from "users" where jsonb_path_query_first("address", ?) is null or jsonb_path_query_first("address", ?) is not null',
+              bindings: ['$.city', '$.street'],
+            },
+            mysql: {
+              sql: 'select * from `users` where json_extract(`address`, ?) is null or json_extract(`address`, ?) is not null',
+              bindings: ['$.city', '$.street'],
+            },
+            mssql: {
+              sql: 'select * from [users] where JSON_VALUE([address], ?) is null or JSON_VALUE([address], ?) is not null',
+              bindings: ['$.city', '$.street'],
+            },
+            oracledb: {
+              sql: 'select * from "users" where json_value("address", \'$.city\') is null or json_value("address", \'$.street\') is not null',
+              bindings: [],
+            },
+            sqlite3: {
+              sql: 'select * from `users` where json_extract(`address`, ?) is null or json_extract(`address`, ?) is not null',
+              bindings: ['$.city', '$.street'],
+            },
+            cockroachdb: {
+              sql: 'select * from "users" where json_extract_path("address", ?) is null or json_extract_path("address", ?) is not null',
+              bindings: ['city', 'street'],
+            },
+          }
+        );
+      });
+
+      it('still binds the string "null" in json path equality checks', () => {
+        testsql(
+          qb().from('users').whereJsonPath('address', '$.city', '=', 'null'),
+          {
+            pg: {
+              sql: `select * from "users" where jsonb_path_query_first("address", ?) #>> '{}' = ?`,
+              bindings: ['$.city', 'null'],
+            },
+          }
+        );
+      });
+
+      it('rejects IS with a non-null json path value', () => {
+        testFailure(
+          qb().from('users').whereJsonPath('address', '$.city', 'IS', 'London'),
+          'The operator "IS" is not permitted',
+          ['pg', 'sqlite3']
+        );
+      });
+
       it('where a json column is a superset of value', async function () {
         testsql(
           qb()
