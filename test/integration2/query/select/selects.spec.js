@@ -1021,6 +1021,45 @@ describe('Selects', function () {
         expect('Second query should have timed out').to.be.false;
       });
 
+      it('uses table-targeted locking clauses only on known MySQL 8+', async function () {
+        if (!isMysql(knex)) {
+          return this.skip();
+        }
+
+        // MySQL version detection happens while acquiring the first connection.
+        await knex.raw('select 1');
+        const version = knex.client.version;
+        const majorVersion =
+          typeof version === 'string' ? Number.parseInt(version, 10) : NaN;
+        const supportsTableTargets =
+          knex.client.isMariaDB === false && majorVersion >= 8;
+
+        if (!isMariaDB(knex) && !supportsTableTargets) {
+          return this.skip();
+        }
+
+        const updateQuery = knex('test_default_table')
+          .select('*')
+          .forUpdate('test_default_table');
+        const shareQuery = knex('test_default_table')
+          .select('*')
+          .forShare('test_default_table');
+
+        expect(updateQuery.toSQL().sql).to.contain(
+          supportsTableTargets
+            ? 'for update of `test_default_table`'
+            : 'for update'
+        );
+        expect(shareQuery.toSQL().sql).to.contain(
+          supportsTableTargets
+            ? 'for share of `test_default_table`'
+            : 'lock in share mode'
+        );
+
+        await updateQuery;
+        await shareQuery;
+      });
+
       it('select for no key update doesnt stop other transactions from inserting into tables that have a foreign key relationship', async function () {
         if (!isPostgreSQL(knex)) {
           return this.skip();
