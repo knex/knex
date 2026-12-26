@@ -177,6 +177,32 @@ describe('Additional', function () {
           }
         });
 
+        it('should release a connection acquired after the stream is destroyed', async function () {
+          const limitedKnex = getKnexForDb(db, {
+            acquireConnectionTimeout: 1000,
+            pool: { min: 0, max: 1 },
+          });
+          const heldConnection = await limitedKnex.client.acquireConnection();
+          try {
+            const stream = limitedKnex('accounts')
+              .select('id')
+              .limit(1)
+              .stream();
+            const closed = new Promise((resolve) => {
+              stream.once('close', resolve);
+            });
+            stream.destroy();
+            await closed;
+            await limitedKnex.client.releaseConnection(heldConnection);
+
+            await limitedKnex('accounts').select('id').limit(1);
+          } finally {
+            // Release the leaked connection as well when testing the old behavior.
+            await limitedKnex.client.releaseConnection(heldConnection);
+            await limitedKnex.destroy();
+          }
+        });
+
         it('should release the connection when a stream query iteration errors', async function () {
           const spy = sinon.spy(knex.client, 'releaseConnection');
 
