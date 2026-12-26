@@ -746,6 +746,33 @@ describe('Where', function () {
           ]);
         });
 
+        it('matches missing and present json paths with IS NULL and IS NOT NULL', async () => {
+          const missing = await knex('cities')
+            .select('name')
+            .whereJsonPath('temperature', '$.desc2', 'is', null)
+            .orderBy('name');
+          expect(missing).to.eql([{ name: 'Milan' }, { name: 'Paris' }]);
+
+          const present = await knex('cities')
+            .select('name')
+            .whereJsonPath('temperature', '$.desc2', 'IS NOT', 'NULL');
+          expect(present).to.eql([{ name: 'Oslo' }]);
+        });
+
+        it('distinguishes a JSON null from a missing path in PostgreSQL', async function () {
+          if (!isPostgreSQL(knex)) this.skip();
+          await knex('cities').insert({
+            name: 'London',
+            temperature: { desc2: null },
+          });
+
+          const result = await knex('cities')
+            .select('name')
+            .whereJsonPath('temperature', '$.desc2', 'is not', null)
+            .where('name', 'London');
+          expect(result).to.eql([{ name: 'London' }]);
+        });
+
         it('where json path greater than numeric', async () => {
           const result = await knex('cities')
             .select('name')
