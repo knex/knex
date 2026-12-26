@@ -12215,6 +12215,11 @@ describe('QueryBuilder', () => {
           }
         );
       });
+      it('does not expose the removed whereJsonHasNone helper', function () {
+        // It called a whereJsonHasAll method that never existed, so it
+        // threw on every dialect. It was never typed or documented.
+        expect(qb().whereJsonHasNone).to.equal(undefined);
+      });
     });
   });
 
