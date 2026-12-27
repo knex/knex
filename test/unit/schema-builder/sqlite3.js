@@ -37,6 +37,19 @@ describe('SQLite SchemaBuilder', function () {
     );
   });
 
+  it('skips sqlite_sequence for an ordinary primary key even when a default mentions AUTOINCREMENT', async function () {
+    const ddl = client.ddl({ tableNameRaw: 'users' });
+    sinon.stub(ddl, 'getTableSql').resolves({
+      createTable:
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, label TEXT DEFAULT 'AUTOINCREMENT')",
+      createIndices: [],
+    });
+    sinon.stub(ddl, 'isForeignCheckEnabled').resolves(false);
+
+    const { sql } = await ddl.setNullable('label', true);
+    expect(sql.join(' ')).not.to.include('sqlite_sequence');
+  });
+
   it('basic create table like', function () {
     tableSql = client
       .schemaBuilder()
