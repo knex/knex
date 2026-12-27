@@ -311,6 +311,38 @@ describe('Where', function () {
         await knex('accounts').whereIn('id', [1, 2, 3]).select();
       });
 
+      it('whereIn object intersects lists and groups the OR branch', async () => {
+        const first = 'test1@example.com';
+        const second = 'test2@example.com';
+        const third = 'test3@example.com';
+        const filters = { email: [second, third], logins: [2] };
+        const emails = () => knex('accounts').orderBy('email').pluck('email');
+
+        expect(await emails().whereIn(filters)).to.deep.equal([third]);
+        expect(
+          await emails().where('email', first).orWhereIn(filters)
+        ).to.deep.equal([first, third]);
+        expect(
+          await emails().whereIn({ email: [first], logins: [] })
+        ).to.deep.equal([]);
+      });
+
+      it('whereNotIn object excludes each list independently', async () => {
+        const first = 'test1@example.com';
+        const second = 'test2@example.com';
+        const third = 'test3@example.com';
+        const filters = { email: [second], logins: [2, 3] };
+        const emails = () => knex('accounts').orderBy('email').pluck('email');
+
+        expect(await emails().whereNotIn(filters)).to.deep.equal([first]);
+        expect(
+          await emails().where('email', third).orWhereNotIn(filters)
+        ).to.deep.equal([first, third]);
+        expect(
+          await emails().whereNotIn({ email: [], logins: [2, 3] })
+        ).to.deep.equal([first, second]);
+      });
+
       it('handles "where in" raw cases', async () => {
         await knex('accounts')
           // COALESCE() is used here simply to generate a valid left-hand-side
