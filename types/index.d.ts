@@ -1809,6 +1809,13 @@ declare namespace Knex {
   }
 
   interface WhereIn<TRecord extends {} = any, TResult = unknown[]> {
+    (filters: {
+      readonly [K in keyof ResolveTableType<TRecord>]?:
+        | readonly MaybeRawColumn<ResolveTableType<TRecord>[K]>[]
+        | QueryCallback
+        | QueryBuilder
+        | Raw;
+    }): QueryBuilder<TRecord, TResult>;
     <K extends keyof ResolveTableType<TRecord>>(
       columnName: K,
       values: readonly DbColumn<ResolveTableType<TRecord>[K]>[] | QueryCallback

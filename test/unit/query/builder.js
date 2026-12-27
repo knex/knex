@@ -1525,6 +1525,86 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('whereIn object binds separate lists in property order', () => {
+    const filters = Object.create(null);
+    filters['users.id'] = [3, 7];
+    filters.name = ["O'Reilly", 'Sam'];
+    const query = qb().from('users').whereIn(filters);
+    const bindings = [3, 7, "O'Reilly", 'Sam'];
+    const mysql = {
+      sql: 'select * from `users` where `users`.`id` in (?, ?) and `name` in (?, ?)',
+      bindings,
+    };
+    testsql(query, {
+      mysql,
+      sqlite3: mysql,
+      pg: {
+        sql: 'select * from "users" where "users"."id" in (?, ?) and "name" in (?, ?)',
+        bindings,
+      },
+      mssql: {
+        sql: 'select * from [users] where [users].[id] in (?, ?) and [name] in (?, ?)',
+        bindings,
+      },
+    });
+  });
+
+  it('orWhereIn object groups filters and preserves subquery bindings', () => {
+    const accounts = qb().select('id').from('accounts').where('type', 'staff');
+    const query = qb()
+      .from('users')
+      .where('id', 1)
+      .orWhereIn({ account_id: accounts, status: ['active'] })
+      .where('deleted', false);
+    testsql(query, {
+      pg: {
+        sql: 'select * from "users" where "id" = ? or ("account_id" in (select "id" from "accounts" where "type" = ?) and "status" in (?)) and "deleted" = ?',
+        bindings: [1, 'staff', 'active', false],
+      },
+    });
+  });
+
+  it('or.not.whereIn object applies NOT IN per key and handles empty arrays', () => {
+    testsql(
+      qb()
+        .from('users')
+        .where('id', 1)
+        .or.not.whereIn({ id: [], name: ['Sam'] })
+        .where('age', 20),
+      {
+        pg: {
+          sql: 'select * from "users" where "id" = ? or (1 = ? and "name" not in (?)) and "age" = ?',
+          bindings: [1, 1, 'Sam', 20],
+        },
+      }
+    );
+  });
+
+  it('an empty whereIn object leaves no dangling boolean or negation', () => {
+    testsql(
+      qb()
+        .from('users')
+        .where('id', 1)
+        .orWhereNotIn({})
+        .whereIn({ name: ['Sam'] }),
+      {
+        pg: {
+          sql: 'select * from "users" where "id" = ? and "name" in (?)',
+          bindings: [1, 'Sam'],
+        },
+      }
+    );
+  });
+
+  it('whereIn object keeps checking for undefined bindings', () => {
+    expect(() =>
+      qb()
+        .from('users')
+        .whereIn({ id: [2, undefined] })
+        .toSQL()
+    ).to.throw(/Undefined column\(s\): \[id\]/);
+  });
+
   it('where ins with Buffer values', () => {
     const buf1 = Buffer.from('a1b2c3d4', 'hex');
     const buf2 = Buffer.from('e5f6a7b8', 'hex');

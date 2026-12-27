@@ -1,5 +1,5 @@
 import { knex, Knex } from '../types';
-import { expectType } from 'tsd';
+import { expectError, expectType } from 'tsd';
 const clientConfig = {
   client: 'sqlite3',
   connection: {
@@ -168,6 +168,27 @@ const main = async () => {
   // $ExpectType User[]
   const r14 = await knexInstance('users_composite').whereIn(col, idList);
   expectType<User[]>(r14);
+
+  const filters = { id: idList, name: ['Sam'] } as const;
+  expectType<User[]>(await knexInstance<User>('users').whereIn(filters));
+  expectType<User[]>(
+    await knexInstance('users_inferred')
+      .orWhereIn(filters)
+      .whereNotIn({ active: [false] })
+  );
+  expectType<User[]>(
+    await knexInstance('users_composite').orWhereNotIn(filters)
+  );
+  expectType<User[]>(
+    await knexInstance<User>('users').whereIn({
+      id: knexInstance('accounts').select('user_id'),
+      name: (query) => query.select('name').from('staff'),
+    })
+  );
+  expectError(knexInstance<User>('users').whereIn({ id: ['invalid'] }));
+  expectError(knexInstance<User>('users').whereIn({ name: 'Sam' }));
+  expectError(knexInstance<User>('users').whereIn({ unknownColumn: [1] }));
+  knexInstance('untyped').whereIn({ id: idList, name: ['Sam'] });
 
   // $ExpectType User[]
   const r15 = await knexInstance<User>('users').whereNotExists(function () {

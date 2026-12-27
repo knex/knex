@@ -1980,6 +1980,7 @@ knex('accounts').where('id', 'not in', subquery);
 ### whereIn
 
 **.whereIn(column|columns, array|callback|builder)**
+**.whereIn(object)**
 **.orWhereIn**
 
 Shorthand for .where('id', 'in', obj), the .whereIn and .orWhereIn methods add a "where in" clause to the query. Note that passing empty array as the value results in a query that never returns any rows (`WHERE 1 = 0`)
@@ -2027,10 +2028,33 @@ knex
   );
 ```
 
+Pass an object to match independent lists of values. Each key adds an `IN` condition joined with `AND`. For example, the following query matches active or pending users in either account. To match specific pairs of values instead, use the multi-column array form above.
+
+```js
+knex('users').whereIn({ account_id: [1, 2], status: ['active', 'pending'] });
+```
+
+`orWhereIn` groups the object's conditions together. This query matches user 7 or any active user in account 1 or 2. Each value can also be a subquery or callback.
+
+```js
+knex('users')
+  .where('id', 7)
+  .orWhereIn({ account_id: [1, 2], status: ['active'] });
+```
+
+An empty object adds no conditions. An empty array for any key makes the whole `whereIn` group false.
+
 ### whereNotIn
 
 **.whereNotIn(column, array|callback|builder)**
+**.whereNotIn(object)**
 **.orWhereNotIn**
+
+With an object, `whereNotIn` excludes each list independently. The following query requires both `account_id NOT IN (1, 2)` and `status NOT IN ('disabled')`. `orWhereNotIn` joins that group to the preceding conditions with `OR`. An empty array excludes no values for that key.
+
+```js
+knex('users').whereNotIn({ account_id: [1, 2], status: ['disabled'] });
+```
 
 ```js
 // @sql
