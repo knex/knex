@@ -7367,6 +7367,64 @@ describe('QueryBuilder', () => {
     );
   });
 
+  it('uses MySQL 8 table targets for locking clauses when the server is known', () => {
+    const mysql8 = new MySQL_Client({ client: 'mysql' });
+    mysql8.version = '8.0.40';
+    mysql8.isMariaDB = false;
+    const mysql57 = new MySQL_Client({ client: 'mysql' });
+    mysql57.version = '5.7.44';
+    mysql57.isMariaDB = false;
+    const mariaDB = new MariaDB_Client({ client: 'mariadb' });
+    mariaDB.version = '10.11.8';
+    mariaDB.isMariaDB = true;
+    const unknown = new MySQL_Client({ client: 'mysql' });
+
+    const sqlFor = (client, builder) => {
+      builder.client = client;
+      return builder.toSQL().sql;
+    };
+
+    expect(
+      sqlFor(
+        mysql8,
+        mysql8.queryBuilder().select('*').from('foo as f').forUpdate('f')
+      )
+    ).to.equal('select * from `foo` as `f` for update of `f`');
+    expect(
+      sqlFor(
+        mysql8,
+        mysql8.queryBuilder().select('*').from('foo').forShare('foo', 'bar')
+      )
+    ).to.equal('select * from `foo` for share of `foo`, `bar`');
+    expect(
+      sqlFor(
+        mysql8,
+        mysql8.queryBuilder().select('*').from('foo').forShare(['foo', 'bar'])
+      )
+    ).to.equal('select * from `foo` for share of `foo`, `bar`');
+    expect(
+      sqlFor(mysql8, mysql8.queryBuilder().select('*').from('foo').forUpdate())
+    ).to.equal('select * from `foo` for update');
+    expect(
+      sqlFor(
+        mysql57,
+        mysql57.queryBuilder().select('*').from('foo').forUpdate('foo')
+      )
+    ).to.equal('select * from `foo` for update');
+    expect(
+      sqlFor(
+        mariaDB,
+        mariaDB.queryBuilder().select('*').from('foo').forUpdate('foo')
+      )
+    ).to.equal('select * from `foo` for update');
+    expect(
+      sqlFor(
+        unknown,
+        unknown.queryBuilder().select('*').from('foo').forUpdate('foo')
+      )
+    ).to.equal('select * from `foo` for update');
+  });
+
   it('lock only some tables for update (with array #4878)', () => {
     testsql(
       qb()
