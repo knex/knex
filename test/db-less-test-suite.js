@@ -14,6 +14,7 @@ describe('Util Tests', function () {
   require('./unit/util/security');
   require('./unit/client/pool-config');
   require('./unit/client/connection-pool');
+  require('./unit/execution/query-executioner');
 });
 
 describe('Query Building Tests', function () {
