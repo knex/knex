@@ -154,6 +154,36 @@ describe('Schema', () => {
           });
         });
 
+        for (const type of ['text', 'longtext']) {
+          it(`keeps ${type} and its charset when changing nullability #4900`, async function () {
+            if (!isMysql(knex)) return this.skip();
+
+            await knex.raw(`
+              ALTER TABLE primary_table
+                DEFAULT CHARACTER SET utf8mb4,
+                ADD body ${type} CHARACTER SET latin1 COLLATE latin1_bin NOT NULL
+            `);
+            const body = 'é'.repeat(40000);
+            await knex('primary_table').insert({ id_not_nullable: 1, body });
+
+            for (const method of ['setNullable', 'dropNullable']) {
+              await knex.schema.alterTable('primary_table', (table) => {
+                table[method]('body');
+              });
+
+              const column = await knex('primary_table').columnInfo('body');
+              expect(column.type).to.equal(type);
+              expect(column.nullable).to.equal(method === 'setNullable');
+
+              const row = await knex('primary_table').first(
+                'body',
+                knex.raw('collation(body) as collation')
+              );
+              expect(row).to.eql({ body, collation: 'latin1_bin' });
+            }
+          });
+        }
+
         describe('non-default schema #6024', () => {
           it('respects the schema when altering nullability', async function () {
             if (!isPostgreSQL(knex)) {

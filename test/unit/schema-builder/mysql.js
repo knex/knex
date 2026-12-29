@@ -340,6 +340,35 @@ module.exports = function (dialect) {
       expect(tableSql[0].sql).to.equal('drop table if exists `users`');
     });
 
+    for (const [type, maxLength, expected] of [
+      ['text', 65535, 'text'],
+      ['longtext', 4294967295, 'longtext'],
+      ['blob', 65535, 'blob'],
+      ['varchar', 42, 'varchar(42)'],
+    ]) {
+      it(`uses ${expected} when setting a column nullable`, async function () {
+        const db = knex({ client: dialect });
+        const row = {
+          COLUMN_NAME: 'bio',
+          DATA_TYPE: type,
+          CHARACTER_MAXIMUM_LENGTH: maxLength,
+        };
+        sinon.stub(db.client, 'runner').callsFake((builder) => ({
+          run: async () => builder.toSQL().output([row]),
+        }));
+        sinon.stub(db.client, 'raw').returnsArg(0);
+
+        const [query] = db.schema
+          .alterTable('users', (table) => table.setNullable('bio'))
+          .toSQL();
+        const sql = await query.output();
+
+        expect(sql.trim()).to.equal(
+          `alter table \`users\` modify  \`bio\` ${expected} null`
+        );
+      });
+    }
+
     it('test drop column', function () {
       tableSql = client
         .schemaBuilder()
