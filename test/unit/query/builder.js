@@ -10522,6 +10522,60 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('merges options and defines non-enumerable toNative on query and raw SQL objects', () => {
+    const defaultQuery = qb().from('users').select('id').toSQL();
+    expect(defaultQuery.options).to.deep.equal({});
+
+    const query = qb()
+      .from('users')
+      .select('id')
+      .where('active', true)
+      .options({ rowMode: 'array', shared: 1 })
+      .options({ nestTables: true, shared: 2 })
+      .toSQL();
+    expect(query.options).to.deep.equal({
+      rowMode: 'array',
+      nestTables: true,
+      shared: 2,
+    });
+    expect(Object.getOwnPropertyDescriptor(query, 'toNative')).to.include({
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    });
+    expect(query.toNative()).to.deep.equal({
+      sql: 'select "id" from "users" where "active" = $1',
+      bindings: [true],
+    });
+
+    const defaultRaw = raw('select 1').toSQL();
+    expect(defaultRaw.options).to.deep.equal({});
+
+    const compiledRaw = raw('select * from users where id = ?', [7])
+      .options({ rowMode: 'array', shared: 1 })
+      .options({ types: 'custom', shared: 2 })
+      .toSQL();
+    expect(compiledRaw.options).to.deep.equal({
+      rowMode: 'array',
+      types: 'custom',
+      shared: 2,
+    });
+    expect(Object.getOwnPropertyDescriptor(compiledRaw, 'toNative')).to.include(
+      {
+        enumerable: false,
+        writable: false,
+        configurable: false,
+      }
+    );
+    expect(compiledRaw.toNative()).to.deep.equal({
+      sql: 'select * from users where id = $1',
+      bindings: [7],
+    });
+
+    const emptyCompiler = clients.pg.queryCompiler({ _statements: null });
+    expect(emptyCompiler.grouped).to.deep.equal({});
+  });
+
   it("nested and chained wrapped 'with' clause", () => {
     testsql(
       qb()
