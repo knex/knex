@@ -1,10 +1,27 @@
 const Knex = require('../../lib/index');
 const QueryBuilder = require('../../lib/query/querybuilder');
+const QueryInterface = require('../../lib/query/method-constants');
 const { expect } = require('chai');
 const sqliteConfig = require('../knexfile').sqlite3;
 const sqlite3 = require('sqlite3');
 const { noop } = require('lodash');
 const sinon = require('sinon');
+
+let knexProto;
+function cleanupQueryBuilderExtension(name) {
+  delete QueryBuilder.prototype[name];
+  if (!knexProto) {
+    const knex = Knex({ client: 'sqlite' });
+    knexProto = Object.getPrototypeOf(knex);
+    knex.destroy();
+  }
+  delete knexProto[name];
+  for (let i = QueryInterface.length - 1; i >= 0; i--) {
+    if (QueryInterface[i] === name) {
+      QueryInterface.splice(i, 1);
+    }
+  }
+}
 
 describe('knex', () => {
   describe('supports passing existing connection', () => {
@@ -696,7 +713,7 @@ describe('knex', () => {
 
     afterEach(() => {
       connection.close();
-      delete QueryBuilder.prototype.customSelect;
+      cleanupQueryBuilderExtension('customSelect');
     });
 
     it('should extend default queryBuilder', (done) => {
@@ -892,6 +909,195 @@ describe('knex', () => {
       expect(descriptorAfter.enumerable).to.equal(true);
 
       knex.destroy();
+    });
+  });
+
+  describe('shared prototype', () => {
+    const cleanupExtensions = [];
+
+    afterEach(() => {
+      while (cleanupExtensions.length > 0) {
+        cleanupQueryBuilderExtension(cleanupExtensions.pop());
+      }
+    });
+
+    it('shares prototype and descriptors across instances and transactions', async () => {
+      const knex1 = Knex(sqliteConfig);
+      const knex2 = Knex(sqliteConfig);
+      try {
+        const proto = Object.getPrototypeOf(knex1);
+        expect(knex1).to.be.a('function').and.be.instanceOf(Function);
+        expect(proto).to.equal(Object.getPrototypeOf(knex2));
+        expect(Object.getPrototypeOf(proto)).to.equal(Function.prototype);
+        expect(knex1.select).to.equal(knex2.select);
+        expect(knex1.on).to.equal(knex2.on);
+        expect(knex1.context.queryBuilder).to.equal(knex2.context.queryBuilder);
+        expect(Object.getPrototypeOf(knex1.context)).to.not.equal(
+          Object.prototype
+        );
+
+        expect(Object.getOwnPropertyDescriptor(proto, 'client')).to.include({
+          enumerable: false,
+          configurable: true,
+        });
+        expect(Object.getOwnPropertyDescriptor(proto, 'raw')).to.include({
+          enumerable: false,
+          writable: false,
+          configurable: true,
+        });
+        expect(Object.getOwnPropertyDescriptor(proto, 'select')).to.include({
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+
+        const onKnex1 = sinon.spy();
+        const onKnex2 = sinon.spy();
+        knex1.on('query', onKnex1);
+        knex2.on('query', onKnex2);
+
+        await knex1.transaction(async (trx1) => {
+          await knex2.transaction(async (trx2) => {
+            const onTrx1 = sinon.spy();
+            const onTrx2 = sinon.spy();
+            const onSavepoint = sinon.spy();
+            trx1.on('query', onTrx1);
+            trx2.on('query', onTrx2);
+
+            await trx1.transaction(async (savepointTrx) => {
+              expect(Object.getPrototypeOf(trx1)).to.equal(proto);
+              expect(Object.getPrototypeOf(savepointTrx)).to.equal(proto);
+              expect(trx1.select).to.equal(trx2.select);
+              expect(trx1.on).to.equal(trx2.on);
+              expect(trx1.context).to.not.equal(trx2.context);
+              expect(trx1.client).to.not.equal(trx2.client);
+              expect(savepointTrx.context).to.not.equal(trx1.context);
+
+              onKnex1.resetHistory();
+              onKnex2.resetHistory();
+              onTrx1.resetHistory();
+              savepointTrx.on('query', onSavepoint);
+
+              await savepointTrx.select(savepointTrx.raw('1 as value'));
+            });
+
+            await trx1.select(trx1.raw('2 as value'));
+            expect(onSavepoint.callCount).to.equal(2);
+            expect(onTrx1.callCount).to.equal(3);
+            expect(onTrx2.callCount).to.equal(0);
+            expect(onKnex1.callCount).to.equal(3);
+            expect(onKnex2.callCount).to.equal(0);
+
+            await trx2.select(trx2.raw('3 as value'));
+            expect(onTrx2.callCount).to.equal(1);
+            expect(onKnex1.callCount).to.equal(3);
+            expect(onKnex2.callCount).to.equal(1);
+          });
+        });
+      } finally {
+        await knex1.destroy();
+        await knex2.destroy();
+      }
+    });
+
+    it('exposes late QueryBuilder.extend methods without shadowing prototype or transaction guards', async () => {
+      const knex = Knex(sqliteConfig);
+      try {
+        cleanupExtensions.push(
+          'lateExtendedMethod',
+          'bind',
+          'isTransaction',
+          'parentTransaction'
+        );
+        Knex.QueryBuilder.extend('lateExtendedMethod', function (value) {
+          return this.select(this.client.raw(`${value} as value`));
+        });
+        Knex.QueryBuilder.extend('bind', noop);
+        Knex.QueryBuilder.extend('isTransaction', noop);
+        Knex.QueryBuilder.extend('parentTransaction', noop);
+
+        expect((await knex.lateExtendedMethod(7))[0].value).to.equal(7);
+        expect(knex.bind).to.equal(Function.prototype.bind);
+        expect(knex.isTransaction).to.equal(undefined);
+
+        await knex.transaction(async (trx) => {
+          expect(trx.isTransaction).to.equal(true);
+          expect(trx.parentTransaction).to.equal(undefined);
+          expect((await trx.lateExtendedMethod(8))[0].value).to.equal(8);
+        });
+      } finally {
+        await knex.destroy();
+      }
+    });
+
+    it('preserves custom properties and rebinds prototype methods in withUserParams', async () => {
+      const knex = Knex(sqliteConfig);
+      const customSymbol = Symbol('customMeta');
+      try {
+        knex.customTag = 'root';
+        knex[customSymbol] = 'meta';
+        knex.select = knex.select.bind(knex);
+        knex.on = knex.on.bind(knex);
+        knex.on('query', noop);
+
+        const clone1 = knex.withUserParams({ step: 1 });
+        const clone2 = clone1.withUserParams({ step: 2 });
+
+        const onRootAfterClone = sinon.spy();
+        const onClone1 = sinon.spy();
+        const onClone2 = sinon.spy();
+        knex.on('query', onRootAfterClone);
+        clone1.on('query', onClone1);
+        clone2.on('query', onClone2);
+
+        expect(clone1.customTag).to.equal('root');
+        expect(clone2.customTag).to.equal('root');
+        expect(clone1[customSymbol]).to.equal('meta');
+        expect(clone2[customSymbol]).to.equal('meta');
+        expect(knex.userParams).to.deep.equal({});
+        expect(clone1.userParams).to.deep.equal({ step: 1 });
+        expect(clone2.userParams).to.deep.equal({ step: 2 });
+        expect(clone2.client.listeners('query').length).to.equal(1);
+        expect(clone1.select).to.equal(Object.getPrototypeOf(clone1).select);
+        expect(clone1.on).to.equal(Object.getPrototypeOf(clone1).on);
+        expect(knex.listeners('query').length).to.equal(2);
+
+        await clone2.select(clone2.raw('1 as value'));
+        expect(onRootAfterClone.callCount).to.equal(0);
+        expect(onClone1.callCount).to.equal(0);
+        expect(onClone2.callCount).to.equal(1);
+      } finally {
+        await knex.destroy();
+      }
+    });
+
+    it('forwards helper methods, config-only transactions, and hidden config password on shared prototype', async () => {
+      const knex = Knex({ ...sqliteConfig, password: 'secret' });
+      try {
+        // Calling enableProcessing while already enabled is a no-op.
+        knex.enableProcessing();
+        expect(knex.ref('col').toSQL().sql).to.equal('`col`');
+
+        const cloned = knex.withUserParams({ scope: 'pwd' });
+        expect(
+          Object.getOwnPropertyDescriptor(cloned.client.config, 'password')
+            .enumerable
+        ).to.equal(false);
+
+        const trx = await knex.transaction({ doNotRejectOnRollback: true });
+        await trx.commit();
+
+        await knex.schema.createTable('batch_proto_items', (t) => {
+          t.increments('id');
+          t.string('name');
+        });
+        await knex.batchInsert('batch_proto_items', [{ name: 'a' }]);
+        expect(await knex('batch_proto_items').select('name')).to.deep.equal([
+          { name: 'a' },
+        ]);
+      } finally {
+        await knex.destroy();
+      }
     });
   });
 });
