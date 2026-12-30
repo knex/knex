@@ -1703,7 +1703,9 @@ Overrides the global debug setting for the current query chain. If enabled is om
 
 **.connection(dbConnection)**
 
-The method sets the db connection to use for the query without using the connection pool. You should pass to it the same object that acquireConnection() for the corresponding driver returns
+Sets the connection for this query, bypassing the Knex connection pool. Pass the same type of connection that `acquireConnection()` returns for the configured driver.
+
+For `mysql2`, pass a callback-based connection, such as one created by `require('mysql2').createConnection(config)`. Knex calls `connection.query()` with a callback, which connections from `mysql2/promise` do not accept.
 
 ```ts
 const Pool = require('pg-pool');
