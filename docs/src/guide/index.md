@@ -549,7 +549,7 @@ const knex = require('knex')({
 
 ### afterCreate
 
-`afterCreate` callback (rawDriverConnection, done) is called when the pool aquires a new connection from the database server. done(err, connection) callback must be called for `knex` to be able to decide if the connection is ok or if it should be discarded right away from the pool.
+`afterCreate` callback (rawDriverConnection, done) is called when the pool acquires a new connection from the database server. done(err, connection) callback must be called for `knex` to be able to decide if the connection is ok or if it should be discarded right away from the pool.
 
 ```js
 const knex = require('knex')({
