@@ -112,6 +112,8 @@ const knex = require('knex')({
 :::
 
 ::: info SQLite3
+For a connection string with no host, query, or fragment, use `sqlite:///:memory:` for an in-memory database or `sqlite:///tmp/app.db` for the absolute path `/tmp/app.db`. The `sqlite3://` prefix works the same way. Percent-encode literal `?`, `#`, and trailing spaces in a filename. For relative paths, use `connection: { filename: './app.db' }`.
+
 When you use the SQLite3 adapter, you can set flags used to open the connection. For example:
 
 ```js
