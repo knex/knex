@@ -201,8 +201,57 @@ test('assume a relative path is sqlite', function (t) {
   });
 });
 
+test('#2038, parses SQLite URLs as filenames', function (t) {
+  t.plan(4);
+  for (const client of ['sqlite', 'sqlite3']) {
+    t.deepEqual(parseConnection(client + ':///:memory:'), {
+      client,
+      connection: { filename: ':memory:' },
+    });
+    t.deepEqual(parseConnection(client + ':///tmp/a%20b%23%2520.db'), {
+      client,
+      connection: { filename: '/tmp/a b#%20.db' },
+    });
+  }
+});
+
+test('#2038, preserves SQLite URL parameters', function (t) {
+  t.plan(4);
+  for (const client of ['sqlite', 'sqlite3']) {
+    t.deepEqual(
+      parseConnection(client + ':///unused.db?filename=%3Amemory%3A'),
+      { client, connection: { database: 'unused.db', filename: ':memory:' } }
+    );
+    t.equal(
+      parseConnection(client + ':///a.db?mode=ro').connection.filename,
+      undefined
+    );
+  }
+});
+
+test('#2038, rejects ambiguous SQLite filenames', function (t) {
+  t.plan(4);
+  t.throws(() => parseConnection('sqlite:///tmp/a%00b.db'), TypeError);
+  t.throws(() => parseConnection('sqlite3:///tmp/a%2Fb.db'), TypeError);
+  t.throws(() => parseConnection('sqlite:///tmp/a%5Cb.db'), TypeError);
+  t.throws(() => parseConnection('sqlite3:///tmp/a%.db'), URIError);
+});
+
+test('#2038, rejects raw controls and trailing whitespace in SQLite URLs', function (t) {
+  t.plan(6);
+  t.throws(() => parseConnection('sqlite:///:memory:\n'), TypeError);
+  t.throws(() => parseConnection('sqlite3:///tmp/a.db\r\n'), TypeError);
+  t.throws(() => parseConnection('sqlite:///tmp/a\tb.db'), TypeError);
+  t.throws(() => parseConnection('sqlite3:///tmp/a.db '), TypeError);
+  t.equal(
+    parseConnection('sqlite:///tmp/a%0Ab.db%20').connection.filename,
+    '/tmp/a\nb.db '
+  );
+  t.equal(parseConnection('./a.db ').connection.filename, './a.db ');
+});
+
 test('parse windows path as sqlite config', function (t) {
-  t.plan(1);
+  t.plan(2);
   // reset process.platform to windows, reset require cache, require fresh
   // after test restore back
   const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
@@ -228,6 +277,10 @@ test('parse windows path as sqlite config', function (t) {
         },
       }
     );
+    t.deepEqual(parseConnection('sqlite:///C:/data/test.db'), {
+      client: 'sqlite',
+      connection: { filename: 'C:/data/test.db' },
+    });
   } finally {
     Object.defineProperty(process, 'platform', originalPlatform);
     require.cache[modulePath] = oldCache;
