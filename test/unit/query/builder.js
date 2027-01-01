@@ -676,6 +676,38 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('groupBy with no columns does not emit a bare group by', () => {
+    testsql(qb().table('users').groupBy([]), {
+      mysql: {
+        sql: 'select * from `users`',
+      },
+      mssql: {
+        sql: 'select * from [users]',
+      },
+      pg: {
+        sql: 'select * from "users"',
+      },
+      'pg-redshift': {
+        sql: 'select * from "users"',
+      },
+    });
+
+    testsql(qb().table('users').groupBy([]).groupBy('id'), {
+      mysql: {
+        sql: 'select * from `users` group by `id`',
+      },
+      mssql: {
+        sql: 'select * from [users] group by [id]',
+      },
+      pg: {
+        sql: 'select * from "users" group by "id"',
+      },
+      'pg-redshift': {
+        sql: 'select * from "users" group by "id"',
+      },
+    });
+  });
+
   it('clear an order', () => {
     testsql(qb().table('users').orderBy('name', 'desc').clearOrder(), {
       mysql: {
