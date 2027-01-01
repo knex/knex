@@ -415,6 +415,20 @@ describe('knex', () => {
       }
     });
 
+    it('rejects an invalid isolation level when given a callback', async function () {
+      const knex = Knex(sqliteConfig);
+      const callback = sinon.spy(async () => {});
+
+      try {
+        await expect(
+          knex.transaction(callback, { isolationLevel: 'bogus' })
+        ).to.be.rejectedWith(Error, /Invalid isolationLevel/);
+        sinon.assert.notCalled(callback);
+      } finally {
+        await knex.destroy();
+      }
+    });
+
     it('transaction of a copy with userParams retains userparams', async function () {
       const knex = Knex(sqliteConfig);
 
