@@ -175,6 +175,23 @@ describe('Selects', function () {
           });
       });
 
+      it('keeps the original offset unbound when paging a clone', async () => {
+        const original = knex('accounts')
+          .orderBy('id')
+          .limit(2, { skipBinding: true })
+          .offset(1, { skipBinding: true });
+        const page = original.clone().offset(3);
+
+        let bindings;
+        original.on('query', (query) => {
+          bindings = query.bindings;
+        });
+
+        expect(await page).to.have.length(2);
+        expect(await original).to.have.length(2);
+        expect(bindings).to.deep.equal([]);
+      });
+
       it('starts selecting at offset', async () => {
         await knex
           .pluck('id')
