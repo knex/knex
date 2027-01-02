@@ -1700,6 +1700,16 @@ describe('Joins', function () {
           });
       });
 
+      it('supports join aliases starting with as after whitespace', async function () {
+        const alias = ' as 1';
+        const rows = await knex('accounts')
+          .join(`accounts as ${alias}`, 'accounts.id', `${alias}.id`)
+          .where(`${alias}.email`, 'test2@example.com')
+          .select('accounts.email');
+
+        expect(rows).to.eql([{ email: 'test2@example.com' }]);
+      });
+
       it('supports join aliases', async function () {
         //Expected output: all pairs of account emails, excluding pairs where the emails are the same.
         await knex('accounts')
