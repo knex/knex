@@ -4055,6 +4055,21 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('keeps limit and offset bindings independent on cloned queries', () => {
+    const original = qb()
+      .from('users')
+      .limit(10)
+      .offset(5, { skipBinding: true });
+    const clone = original.clone().limit(2, { skipBinding: true });
+
+    expect(original.toSQL().bindings).to.deep.equal([10]);
+    expect(clone.toSQL().bindings).to.deep.equal([]);
+
+    original.offset(3);
+    expect(original.toSQL().bindings).to.deep.equal([10, 3]);
+    expect(clone.toSQL().bindings).to.deep.equal([]);
+  });
+
   it('limits with skip binding', () => {
     testsql(
       qb()
