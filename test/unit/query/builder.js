@@ -496,6 +496,15 @@ describe('QueryBuilder', () => {
     });
   });
 
+  it('does not treat a leading AS as an alias separator', () => {
+    testsql(qb().select('  AS name as label').from('users'), {
+      mysql: 'select `AS name` as `label` from `users`',
+      mssql: 'select [AS name] as [label] from [users]',
+      oracledb: 'select "AS name" "label" from "users"',
+      pg: 'select "AS name" as "label" from "users"',
+    });
+  });
+
   it('allows for case-insensitive alias', () => {
     testsql(qb().select(' foo   aS bar ').from('users'), {
       mysql: 'select `foo` as `bar` from `users`',
